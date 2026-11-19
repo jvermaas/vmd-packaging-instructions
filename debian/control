@@ -18,7 +18,7 @@ Description: The plugins for VMD
 Package: vmd
 Architecture: i386 amd64
 Depends: ${shlibs:Depends}, ${misc:Depends}, ${python:Depends}, ${perl:Depends}
-Recommends: vmd-plugins, surf, msms, tachyon, stride, tcllib
+Recommends: vmd-plugins, vmd-surf, msms, tachyon, stride, tcllib
 Suggests: openbabel
 Conflicts: vmd-cuda
 Description: Visual Molecular Dynamics
@@ -27,7 +27,7 @@ Description: Visual Molecular Dynamics
 Package: vmd-cuda
 Architecture: i386 amd64
 Depends: ${shlibs:Depends}, ${misc:Depends}, ${python:Depends}, ${perl:Depends}
-Recommends: vmd-plugins, surf, msms, tachyon, stride, liboptix, libospray, tcllib
+Recommends: vmd-plugins, vmd-surf, msms, tachyon, stride, liboptix, libospray, tcllib
 Suggests: openbabel
 Conflicts: vmd
 Description: Visual Molecular Dynamics

@@ -27,11 +27,10 @@ A number of these are available from [my PPA](https://launchpad.net/~josh-vermaa
 sudo add-apt-repository ppa:josh-vermaas/vmd-things
 sudo apt-get update
 #Install the packages
-sudo apt install surf=1.0-1 msms stride libactc actc-dev
-sudo apt-mark hold surf
+sudo apt install vmd-surf msms stride libactc actc-dev
 ```
 
-The last two lines might look a little funny, but there is an unrelated package called `surf`, and as a result we need to mark that the package is not allowed to change from the SURF 1.0 version made back in 1994.
+The SURF 1.0 program from 1994 is packaged as `vmd-surf`, because there is an unrelated web browser package called `surf` that installs the same `/usr/bin/surf` path. `vmd-surf` declares a conflict with it, so apt will never pick the browser by mistake. The binary is still installed as `/usr/bin/surf`, which is where VMD expects to find it.
 
 There are also Debian packages that need to be installed as basic dependencies.
 ```bash
