@@ -70,6 +70,8 @@ The `Makefile` sets this up:
 - `VMD_NVCC_CCBIN=/usr/lib/nvidia-cuda-toolkit/bin/g++`: `nvcc` compiles host code with Ubuntu's wrapper, which runs a GCC version the toolkit supports. Ubuntu's default GCC is usually newer than CUDA accepts. The rest of VMD builds with the default compiler.
 
 To build with a toolkit from NVIDIA instead, point both at it, for example `VMD_CUDA_DIR=/usr/local/cuda-12.6` and `VMD_NVCC_CCBIN=/usr/bin/g++-13`, and remove `nvidia-cuda-toolkit` and `nvidia-cuda-dev` from `Build-Depends`.
+An NVIDIA toolkit older than the Ubuntu release may not compile at all: CUDA 12.6 on 26.04 fails in every CUDA file with conflicting declarations of `rsqrt`, because 26.04's glibc declares `rsqrt`, `sinpi` and `cospi` (and their `float` versions) as `noexcept` and CUDA 12.6's `crt/math_functions.h` does not.
+Adding the `noexcept` to those six declarations in CUDA's header works around it, but it is an edit to NVIDIA's files that has to be redone whenever the toolkit is updated, which is a good reason to stay with Ubuntu's toolkit.
 
 ### OptiX 8.1
 
@@ -157,24 +159,8 @@ debsign ../vmd2_*_amd64.changes
 ```
 
 `debsign` picks the key that matches the name and email of the newest `debian/changelog` entry; use `-k <fingerprint>` to choose another.
-Over ssh, the default graphical passphrase prompt opens on the remote machine's own screen, where nobody sees it, and the signing times out. Ask for the passphrase in the terminal instead:
-
-```bash
-GPG_TTY=$(tty) debsign -p 'gpg --pinentry-mode loopback' ../vmd2_*_amd64.changes
-```
 
 ## Add the packages to a repository
 
 If you want to host these packages so that multiple computers keep up to date via apt, it can be useful to create your own repository.
-A lot of the setup comes from the [Debian manual](https://wiki.debian.org/DebianRepository/SetupWithReprepro).
-With the setup complete, the commands to add the newly built packages to the repository are something like this:
-
-```bash
-cd /var/www/repos/apt/ubuntu/
-sudo reprepro includedeb resolute ~/vmd2_2.0.1~rc3_amd64.deb
-sudo reprepro includedeb resolute ~/vmd2-cuda_2.0.1~rc3_amd64.deb
-sudo reprepro includedeb resolute ~/vmd2-plugins_2.0.1~rc3_amd64.deb
-```
-
-`reprepro` refuses to add a version lower than the one already there (for example 2.0.1~rc3 over a 2.1.0 beta). To go back to a lower version, first remove the old one with `sudo reprepro remove resolute vmd2 vmd2-cuda vmd2-plugins`.
-Machines that have the higher version installed will not move to the lower one by themselves; on each, run `sudo apt install --allow-downgrades vmd2-cuda=<version> vmd2-plugins=<version>`.
+The [Debian wiki](https://wiki.debian.org/DebianRepository/SetupWithReprepro) describes how to set one up with `reprepro`, and how to add packages to it.
