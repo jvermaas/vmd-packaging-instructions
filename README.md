@@ -16,8 +16,7 @@ It is still in the history of this repository, at the last commit before the swi
 2. [Install the build prerequisites](#install-the-build-prerequisites)
 3. [Set up the packaging directory](#set-up-the-packaging-directory)
 4. [Build the packages](#build-the-packages)
-5. [Sign the packages](#sign-the-packages)
-6. [Add the packages to a repository](#add-the-packages-to-a-repository)
+5. [Add the packages to a repository](#add-the-packages-to-a-repository)
 
 ## Get access to the VMD source
 
@@ -132,6 +131,8 @@ debuild -b -us -uc
 
 This compiles the plugins, VMD without CUDA (`vmd2/`), VMD with CUDA and OptiX (`vmd2-cuda/`) and the Python module (`vmd2-python/`), and puts the `.deb` files one directory up.
 `-b` builds only the binary packages; a source package would also include the `vmd` and `plugins` git histories.
+`-us -uc` leaves the packages *unsigned*, since y'all don't have my gpg key.
+If you want/need signed packages, edit `debian/changelog` so that the most recent entry carries the name and email address matching your [gpg key](https://help.ubuntu.com/community/GnuPrivacyGuardHowto), and leave out `-us -uc`.
 The install step reports that `ug.pdf` and the `stride`, `surf` and `tachyon` binaries for `LINUXAMD64` could not be copied. That is expected: those programs come from Ubuntu and the PPA instead.
 
 To check that a single toolkit was used, every `nvcc` line in the build log should start with `/usr/bin/nvcc -ccbin /usr/lib/nvidia-cuda-toolkit/bin/g++`, and no CUDA directory under `/usr/local` should appear:
@@ -150,17 +151,15 @@ sudo apt install ./vmd2-cuda_*_amd64.deb ./vmd2-plugins_*_amd64.deb
 
 `vmd2` is then on your path. On a machine with an NVIDIA GPU, the startup messages should include "Detected 1 available CUDA accelerator" and "Detected 1 available OptiX ray tracing accelerator".
 
-## Sign the packages
-
-To put the packages in an apt repository, sign them with your [gpg key](https://help.ubuntu.com/community/GnuPrivacyGuardHowto):
-
-```bash
-debsign ../vmd2_*_amd64.changes
-```
-
-`debsign` picks the key that matches the name and email of the newest `debian/changelog` entry; use `-k <fingerprint>` to choose another.
-
 ## Add the packages to a repository
 
-If you want to host these packages so that multiple computers keep up to date via apt, it can be useful to create your own repository.
-The [Debian wiki](https://wiki.debian.org/DebianRepository/SetupWithReprepro) describes how to set one up with `reprepro`, and how to add packages to it.
+If you want to host these packages for any reason to facilitate multiple computers keeping up to date via apt, it can be useful to create your own repository.
+A lot of the setup to make your own repository comes from the [Debian wiki](https://wiki.debian.org/DebianRepository/SetupWithReprepro).
+With the setup complete, the commands to add the newly built packages (here built in `~/vmd2-packaging`, so they are in `~`) to the repository are something like this:
+
+```bash
+cd /var/www/repos/apt/ubuntu/
+sudo reprepro includedeb resolute ~/vmd2-cuda_2.0.1~rc3_amd64.deb
+sudo reprepro includedeb resolute ~/vmd2-plugins_2.0.1~rc3_amd64.deb
+sudo reprepro includedeb resolute ~/vmd2_2.0.1~rc3_amd64.deb
+```
