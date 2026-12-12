@@ -31,7 +31,7 @@ Depends: ${shlibs:Depends}, ${misc:Depends}, ${python:Depends}, ${perl:Depends},
  libnvidia-compute-565 | libnvidia-compute-565-server | libnvidia-compute-570 | libnvidia-compute-570-server |
  libnvidia-compute-575 | libnvidia-compute-575-server | libnvidia-compute-580 | libnvidia-compute-580-server |
  libnvidia-compute-590 | libnvidia-compute-595
-Recommends: vmd2-plugins, vmd-surf, msms, tachyon, stride, liboptix, tcllib, python3-ipykernel
+Recommends: vmd2-plugins, vmd-surf, msms, tachyon, stride, tcllib, python3-ipykernel
 Suggests: openbabel
 Conflicts: vmd2
 Description: Visual Molecular Dynamics
