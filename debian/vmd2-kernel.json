@@ -1,0 +1,13 @@
+{
+  "argv": ["/usr/bin/python3", "-m", "ipykernel_launcher", "-f", "{connection_file}"],
+  "display_name": "VMD 2 (Python 3)",
+  "language": "python",
+  "env": {
+    "PYTHONPATH": "/usr/lib/vmd2/python",
+    "VMDDIR": "/usr/lib/vmd2",
+    "VMDDISPLAYDEVICE": "OPENGLPBUFFER",
+    "STRIDE_BIN": "/usr/bin/stride",
+    "SURF_BIN": "/usr/bin/surf",
+    "TACHYON_BIN": "/usr/bin/tachyon"
+  }
+}

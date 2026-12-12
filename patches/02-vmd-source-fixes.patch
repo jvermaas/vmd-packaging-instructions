@@ -1,0 +1,309 @@
+diff --git a/vmd/bin/vmd.sh b/vmd/bin/vmd.sh
+index ffb123d1e..dfe71e783 100755
+--- a/vmd/bin/vmd.sh
++++ b/vmd/bin/vmd.sh
+@@ -429,6 +429,8 @@ fi
+ 
+ # set the path to a few external programs
+ # Stride -- used to generate cartoon representations etc.
++STRIDE_BIN="/usr/bin/stride"
++export STRIDE_BIN
+ if [ -z "$STRIDE_BIN" ]
+ then
+   if [ -x "$MASTERVMDDIR/stride_$ARCH" ]
+@@ -463,6 +465,8 @@ then
+ fi
+ 
+ # Surf -- used to generate molecular surfaces
++SURF_BIN="/usr/bin/surf"
++export SURF_BIN
+ if [ -z "$SURF_BIN" ]
+ then
+   if [ -x "$MASTERVMDDIR/surf_$ARCH" ]
+@@ -473,6 +477,8 @@ then
+ fi
+ 
+ # Tachyon -- used to generate ray traced graphics
++TACHYON_BIN="/usr/bin/tachyon"
++export TACHYON_BIN
+ if [ -z "$TACHYON_BIN" ]
+ then
+   if [ -x "$MASTERVMDDIR/tachyon_$ARCH" ]
+diff --git a/vmd/src/OpenGLPbufferDisplayDevice.C b/vmd/src/OpenGLPbufferDisplayDevice.C
+index 13aafc5ce..aa0eef166 100644
+--- a/vmd/src/OpenGLPbufferDisplayDevice.C
++++ b/vmd/src/OpenGLPbufferDisplayDevice.C
+@@ -652,6 +652,10 @@ int OpenGLPbufferDisplayDevice::egl_open_window(char *nm, int *size, int *loc,
+   eglsrv.numdevices = 0;
+   eglsrv.devindex = 0;
+ 
++  EGLint eglmaj = 0, eglmin = 0;
++  int eglready = 0; // a display has been through eglInitialize()
++  int forced = 0;   // VMDEGLDEVICE named the device to use
++
+ #if defined(EGL_EXT_platform_base) && (EGL_EGLEXT_VERSION >= 20160000)
+   // 
+   // enumerate all GPUs and bind to the one that matches our MPI node rank
+@@ -667,11 +671,50 @@ int OpenGLPbufferDisplayDevice::egl_open_window(char *nm, int *size, int *loc,
+   if (eglQueryDevicesEXT != NULL && eglGetPlatformDisplayEXT != NULL) {
+     static const int MAX_DEVICES = 16;
+     EGLDeviceEXT devicelist[MAX_DEVICES];
+-    eglQueryDevicesEXT(MAX_DEVICES, devicelist, &eglsrv.numdevices);
+-
+-    // compute EGL device index to use via round-robin assignment
+-    eglsrv.devindex = vmdapp->noderank % eglsrv.numdevices;
+-    eglsrv.dpy = eglGetPlatformDisplayEXT(EGL_PLATFORM_DEVICE_EXT, devicelist[eglsrv.devindex], 0);
++    EGLint ndev = 0;
++    if (eglQueryDevicesEXT(MAX_DEVICES, devicelist, &ndev) == EGL_FALSE)
++      ndev = 0;
++    eglsrv.numdevices = ndev;
++
++    if (ndev > 0) {
++      // Preferred device: round-robin by node rank, unless VMDEGLDEVICE names
++      // one.  Being enumerated is not being usable (a render node a batch or
++      // remote session cannot open), so try each, starting from the preferred.
++      int first = vmdapp->noderank % ndev;
++      const char *devstr = getenv("VMDEGLDEVICE");
++      if (devstr != NULL) {
++        char *endp = NULL;
++        long d = strtol(devstr, &endp, 10);
++        if (endp == devstr || *endp != '\0' || d < 0 || d >= ndev) {
++          msgErr << "VMDEGLDEVICE=" << devstr << " is not one of the "
++                 << ndev << " EGL devices (0.." << (ndev - 1) << ")."
++                 << sendmsg;
++          return 0;
++        }
++        first = (int) d;
++        forced = 1;
++      }
++      for (int k = 0; k < ndev && !eglready; k++) {
++        int idx = (first + k) % ndev;
++        EGLDisplay dpy = eglGetPlatformDisplayEXT(EGL_PLATFORM_DEVICE_EXT,
++                                                  devicelist[idx], 0);
++        if (dpy != EGL_NO_DISPLAY &&
++            eglInitialize(dpy, &eglmaj, &eglmin) != EGL_FALSE) {
++          eglsrv.dpy = dpy;
++          eglsrv.devindex = idx;
++          eglready = 1;
++        } else {
++          msgWarn << "EGL device " << idx << " of " << ndev
++                  << " cannot be initialized ("
++                  << ((dpy == EGL_NO_DISPLAY) ? "no display"
++                                              : vmd_get_egl_errorstring())
++                  << ")" << ((forced || k == ndev - 1) ? "." : ", trying the next.")
++                  << sendmsg;
++          if (forced)
++            break;
++        }
++      }
++    }
+   }
+ #endif
+ 
+@@ -680,7 +723,7 @@ int OpenGLPbufferDisplayDevice::egl_open_window(char *nm, int *size, int *loc,
+     printf("Info) EGL: node[%d] bound to display[%d], %d %s total\n", 
+             vmdapp->noderank, eglsrv.devindex, eglsrv.numdevices, 
+             (eglsrv.numdevices == 1) ? "display" : "displays");
+-  } else {
++  } else if (!forced) {
+     // use default display
+     eglsrv.dpy = eglGetDisplay(EGL_DEFAULT_DISPLAY);
+   
+@@ -694,8 +737,7 @@ int OpenGLPbufferDisplayDevice::egl_open_window(char *nm, int *size, int *loc,
+     return 0; 
+   }
+ 
+-  EGLint eglmaj, eglmin;
+-  if (eglInitialize(eglsrv.dpy, &eglmaj, &eglmin) == EGL_FALSE) {
++  if (!eglready && eglInitialize(eglsrv.dpy, &eglmaj, &eglmin) == EGL_FALSE) {
+     msgErr << "Exiting due to EGL initialization failure." << sendmsg;
+     msgErr << "  " << vmd_get_egl_errorstring() << sendmsg;
+     return 0; 
+diff --git a/vmd/src/OptiXRenderer.C b/vmd/src/OptiXRenderer.C
+index df622035e..430ff2716 100644
+--- a/vmd/src/OptiXRenderer.C
++++ b/vmd/src/OptiXRenderer.C
+@@ -1304,7 +1304,14 @@ void OptiXRenderer::update_launch_params() {
+   launch_params.clip_end = clip_end;
+ 
+   // Ray limits
+-  launch_params.max_depth = ORT_MAX_TRACE_DEPTH;
++  // max_depth bounds the payload recursion counter, which must stay strictly
++  // inside the pipeline's maxTraceDepth (ORT_MAX_TRACE_DEPTH).  A hit handler
++  // carrying prd.depth == d runs at trace level d+1, and the deepest radiance
++  // ray that can be spawned has depth == max_depth, whose handler still fires
++  // shadow/AO rays one level deeper.  That leaves trace level max_depth+2,
++  // so two levels of headroom are required; ORT_MAX_TRACE_DEPTH exactly would
++  // exceed the depth the continuation stack was sized for.
++  launch_params.max_depth = ORT_MAX_TRACE_DEPTH - 2;
+   launch_params.max_trans = ORT_DEFAULT_MAX_TRANS;
+   launch_params.scene_epsilon = 5.0e-5f; // match OptiX 6.5
+ }
+diff --git a/vmd/src/OptiXShaders.cu b/vmd/src/OptiXShaders.cu
+index edcd5842c..ce2bcd29a 100644
+--- a/vmd/src/OptiXShaders.cu
++++ b/vmd/src/OptiXShaders.cu
+@@ -414,16 +414,44 @@ static __device__ void full_shade(
+   unsigned int seed = tea(idx.x + idx.y * dim.x, params.accum_count + prd.depth * 823);
+ 
+   // --- Transparency peeling (early transmission) ---
++  // Don't render transparent surfaces once the per-ray budget
++  // (params.max_trans) is spent; this implements the same logic as the
++  // -trans_max_surfaces argument in the CPU Tachyon renderer.
++  //
++  // The peeled ray may only be traced while it still carries enough
++  // importance to matter AND stays inside the recursion depth that the
++  // pipeline's continuation stack was sized for.  Both tests were present in
++  // the OptiX 6.5 implementation this replaced and were dropped in the
++  // OptiX 8.1 port.  The depth test in particular is not optional:
++  // prd.transcnt is already 0 here and stays 0 for every descendant, so this
++  // branch re-fires at every subsequent transparent hit.  Without it the
++  // chain recurses once per remaining transparent surface along the ray and
++  // is terminated only by a miss; any transparent VDW or molecular surface
++  // representation crosses far more than ORT_MAX_TRACE_DEPTH surfaces, which
++  // overruns the continuation stack set by optixPipelineSetStackSize() and
++  // faults the launch with CUDA error 700 (illegal memory access).
+   if (opacity < 1.0f && prd.transcnt < 1) {
++    // The depth counter MUST be incremented for the peeled ray so that
++    // peeling cannot exceed the max recursion depth requested from OptiX.
+     prd.depth++;
+-    prd.transcnt = 0;
+-    float3 trans_origin = make_float3(
+-      hit_point.x + ray_dir.x * ORT_RAY_STEP,
+-      hit_point.y + ray_dir.y * ORT_RAY_STEP,
+-      hit_point.z + ray_dir.z * ORT_RAY_STEP);
+-    prd.importance *= (1.0f - opacity);
+-    prd = traceRadiance(params.traversable, trans_origin, ray_dir,
+-                         0.0f, 1e27f, prd);
++    // transcnt is already 0 and is not decremented further (unsigned type).
++    float trans_importance = prd.importance * (1.0f - opacity);
++    if (trans_importance >= 0.001f && prd.depth < params.max_depth) {
++      prd.importance = trans_importance;
++      float3 trans_origin = make_float3(
++        hit_point.x + ray_dir.x * ORT_RAY_STEP,
++        hit_point.y + ray_dir.y * ORT_RAY_STEP,
++        hit_point.z + ray_dir.z * ORT_RAY_STEP);
++      prd = traceRadiance(params.traversable, trans_origin, ray_dir,
++                           0.0f, 1e27f, prd);
++    } else {
++      // Budget or depth limit reached: the surface is simply not rendered,
++      // matching the OptiX 6.5 path, which returned scene_bg_color here.
++      // This is what the ray would have yielded had it been traced and
++      // missed all geometry, i.e. __miss__solid_bg().
++      prd.result = params.bg_color;
++      prd.alpha = 0.0f;
++    }
+     storePayload(prd);
+     return;
+   }
+diff --git a/vmd/src/VMDApp.C b/vmd/src/VMDApp.C
+index e7d02001b..a6a0346e2 100644
+--- a/vmd/src/VMDApp.C
++++ b/vmd/src/VMDApp.C
+@@ -614,8 +614,19 @@ int VMDApp::VMDinit(int argc, char **argv, const char *displaytype,
+   if (!strcmp(displaytype, "OPENGLPBUFFER")) {
+     display = new OpenGLPbufferDisplayDevice;
+     if (!display->init(argc, argv, this, dsiz, dloc)) {
++#if defined(VMD_SHARED)
++      // Loaded as a Python module there is no VMD process to exit, only
++      // somebody's interpreter (a Jupyter kernel).  Only "render snapshot"
++      // needs the context, so carry on with the text display.
++      msgWarn << "No OpenGL Pbuffer context could be created, so VMD is running" << sendmsg;
++      msgWarn << "on the text display: 'render snapshot' is unavailable. Ray" << sendmsg;
++      msgWarn << "tracing, analysis and file I/O are unaffected." << sendmsg;
++      delete display;
++      display = NULL;
++#else
+       VMDexit("Unable to create OpenGL Pbuffer context.", 1, 7);
+       return FALSE;
++#endif
+     }
+   }
+ #endif
+diff --git a/vmd/src/py_render.C b/vmd/src/py_render.C
+index 41c607201..ad072256f 100644
+--- a/vmd/src/py_render.C
++++ b/vmd/src/py_render.C
+@@ -68,6 +68,11 @@ static PyObject *py_render(PyObject *self, PyObject *args, PyObject *kwargs) {
+   if (!(app = get_vmdapp()))
+     return NULL;
+ 
++  // Redraw first, as the Tcl "render" command does.  With no event loop (the
++  // Python module, a Jupyter kernel) nothing else draws the scene, and a
++  // snapshot taken after loading a molecule read back an empty framebuffer.
++  app->display_update();
++
+   if (!app->filerender_render(method, filename, NULL)) {
+     PyErr_Format(PyExc_RuntimeError, "Unable to render to file '%s'", filename);
+     return NULL;
+diff --git a/vmd/src/py_trans.C b/vmd/src/py_trans.C
+index 818738f76..8a0940813 100644
+--- a/vmd/src/py_trans.C
++++ b/vmd/src/py_trans.C
+@@ -128,7 +128,9 @@ static PyObject *py_get_center(PyObject *self, PyObject *args, PyObject *kwargs)
+     goto failure;
+ 
+   for (i = 0; i < 3; i++) {
+-    PyTuple_SET_ITEM(newlist, i, PyFloat_FromDouble(mol->centt[i]));
++    // centt is the centering translation, the negative of the centre (as Tcl's
++    // "molinfo get center" returns it).
++    PyTuple_SET_ITEM(newlist, i, PyFloat_FromDouble(-mol->centt[i]));
+     if (PyErr_Occurred())
+       goto failure;
+   }
+@@ -282,7 +284,8 @@ static PyObject *py_set_center(PyObject *self, PyObject *args, PyObject *kwargs)
+     return NULL;
+   }
+ 
+-  mol->set_cent_trans(x, y, z);
++  // Same as Tcl's "molinfo set center": set the centre, compensating the view.
++  mol->change_center(x, y, z);
+ 
+   Py_INCREF(Py_None);
+   return Py_None;
+diff --git a/vmd/src/py_vmd.C b/vmd/src/py_vmd.C
+index 9031c757e..7c7d1e3af 100644
+--- a/vmd/src/py_vmd.C
++++ b/vmd/src/py_vmd.C
+@@ -1,4 +1,5 @@
+ 
++#include <ctype.h>
+ #include "py_commands.h"
+ #include "vmd.h"
+ #include "DisplayDevice.h"
+@@ -164,15 +165,32 @@ extern "C" void initvmd() {
+   // XXX this is a hack, and it would be better to tie this into
+   //     VMDApp more directly at some later point, but the regular
+   //     VMD startup code is similarly lame, so we'll use it for now.
+-  const char *disp = getenv("VMDDISPLAYDEVICE");
+-  if (!disp) disp = "text";
++  // VMDinit() compares upper-case names ("OPENGLPBUFFER", "TEXT"); a lower-case
++  // value used to match nothing and leave VMD with no display device at all.
++  const char *dispenv = getenv("VMDDISPLAYDEVICE");
++  char dispbuf[64];
++  const char *disp = "TEXT";
++  if (dispenv && dispenv[0]) {
++    size_t i;
++    for (i = 0; i < sizeof(dispbuf) - 1 && dispenv[i]; i++)
++      dispbuf[i] = toupper((unsigned char) dispenv[i]);
++    dispbuf[i] = '\0';
++    disp = dispbuf;
++  }
+ 
+   int loc[2] = { 50, 50 };
+   int size[2] = { 400, 400 };
+   VMDgetDisplayFrame(loc, size);
+ 
+   VMDApp *app = new VMDApp(1, argv, mpienabled);
+-  app->VMDinit(1, argv, disp, loc, size);
++  if (!app->VMDinit(1, argv, disp, loc, size)) {
++    // A half-initialised VMDApp segfaults in VMDreadInit(); fail the import.
++    PyErr_Format(PyExc_ImportError,
++                 "VMD could not start with VMDDISPLAYDEVICE=%s; its own "
++                 "messages above say why. Set VMDDISPLAYDEVICE=text to "
++                 "import it without a display.", disp);
++    INITERROR;
++  }
+ 
+   // read application defaults
+   VMDreadInit(app);

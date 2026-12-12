@@ -1,0 +1,137 @@
+diff --git a/vmd/configure b/vmd/configure
+index a7c1547a9..b34a726a7 100755
+--- a/vmd/configure
++++ b/vmd/configure
+@@ -10,13 +10,21 @@
+ # User modifiable installation parameters, can be overridden by env variables
+ ##############################################################################
+ # Name of shell script used to start program; this is the name used by users
+-$install_name = "vmd";
++use Cwd;
++$cwd = getcwd();
++@parts = split(/\//, $cwd) ;
++$name = $parts[-1];
++print "Current working directory:\n";
++print "$cwd\n";
++print "$name\n";
++
++$install_name = "vmd2";
+ 
+ # Directory where VMD startup script is installed, should be in users' paths.
+-$install_bin_dir="/usr/local/bin";
++$install_bin_dir="$cwd/../debian/${name}/usr/bin";
+ 
+ # Directory where VMD files and executables are installed
+-$install_library_dir="/usr/local/lib/$install_name";
++$install_library_dir="$cwd/../debian/${name}/usr/lib/$install_name";
+ 
+ 
+ # optionally override hard-coded defaults above with environment variables
+@@ -530,6 +538,10 @@ $arch_cc          = "cc";
+ $arch_ccpp        = "CC";
+ # VMD_CUDA_DIR selects the CUDA toolkit (packaging/linux/build.sh --cuda)
+ $arch_nvcc        = ($ENV{"VMD_CUDA_DIR"} || "/usr/local/cuda-10.2") . "/bin/nvcc";
++# VMD_NVCC_CCBIN: host compiler for nvcc, when the toolkit does not accept
++# the default g++ (Debian package: CUDA 12.6 with g++-13).  Part of
++# $arch_nvcc so the OptiX PTX rule, which omits $arch_nvccflags, gets it.
++$arch_nvcc       .= " -ccbin $ENV{VMD_NVCC_CCBIN}" if $ENV{"VMD_NVCC_CCBIN"};
+ $arch_nvccflags   = "-lineinfo --ptxas-options=-v " . 
+                     # "-gencode arch=compute_30,code=compute_30 " . # Kepler
+                     # "-gencode arch=compute_30,code=sm_35 " .      # Kepler (K40)
+@@ -549,7 +561,8 @@ $arch_nvccflags   = "-lineinfo --ptxas-options=-v " .
+                     "-gencode arch=compute_90,code=sm_90 " .        # Hopper (H100/H200)
+ 
+                     # Blackwell Data Center (B100/B200/B300)
+-                    "-gencode arch=compute_100,code=sm_100 " .
++                    # sm_100 needs CUDA 12.8; the Debian package builds with 12.6
++                    #"-gencode arch=compute_100,code=sm_100 " .
+                     "--ftz=true ";
+ $arch_gcc         = "gcc";
+ $arch_gccpp       = "g++";
+@@ -769,9 +782,11 @@ $fltkopengl_defines     = "-DVMDOPENGL -DVMDFLTKOPENGL";
+ ################ FLTK GUI
+ $fltk_defines     = "-DVMDGUI -DVMDFLTK";
+ $fltk_dir         = "$vmd_library_dir/fltk";
+-$fltk_include     = "-I$fltk_dir/include";
++my $cairo_cflags  = `pkg-config --cflags cairo 2>/dev/null`;
++chomp $cairo_cflags;
++$fltk_include     = "-I$fltk_dir/include $cairo_cflags";
+ $fltk_library     = "-L$fltk_dir/$config_arch";
+-$fltk_libs        = "-lfltk -lXrender -lXcursor -lXfixes -lXext -lXft -lfontconfig -lXinerama -lpthread -ldl -lm -lX11 -lfltk_images -lfltk_png -lfltk_z -lfltk_jpeg -lpng -lz";
++$fltk_libs        = "-lfltk -lXrender -lXcursor -lXfixes -lXext -lXft -lfontconfig -lXinerama -lpthread -ldl -lm -lX11 -lfltk_images -lpng -lz";
+ #@fltk_cc          = ('forms_ui.c');
+ @fltk_cu          = ();
+ @fltk_ccpp        = ('ColorFltkMenu.C',
+@@ -1065,7 +1080,7 @@ if ($config_arch eq "LINUXARM64" || $config_arch eq "MACOSXARM64") {
+ #######################
+ $cuda_defines     = "-DVMDCUDA -DMSMPOT_CUDA";
+ $cuda_dir         = $ENV{"VMD_CUDA_DIR"} || "/usr/local/cuda-10.2";
+-$cuda_include     = "";
++$cuda_include     = "-I$cuda_dir/include";
+ $cuda_library     = "";
+ $cuda_libs        = "-Wl,-rpath -Wl,'\$\$ORIGIN/' -lcudart_static -lrt";
+ @cuda_cc          = ();
+@@ -1479,7 +1494,7 @@ if ( $config_libpng && !$config_zlib) {
+   die "LIBPNG option requires ZLIB!";
+ }
+ $libpng_defines     = "-DVMDLIBPNG";
+-$libpng_dir         = "$vmd_library_dir/libpng";
++$libpng_dir         = "/usr/include/libpng";
+ $libpng_include     = "-I$libpng_dir/include";
+ $libpng_library     = "-L$libpng_dir/lib_$config_arch";
+ $libpng_libs        = "-lpng16";
+@@ -1798,7 +1813,7 @@ if ($ENV{_CONDA_ROOT}) {
+ #  $stock_numpy_library_dir=$ENV{"NUMPY_LIBRARY_DIR"} || "/usr/local/lib";
+   $stock_numpy_include_dir=$ENV{"NUMPY_INCLUDE_DIR"} || "$vmd_library_dir/numpy/lib_$config_arch/include";
+   $stock_numpy_library_dir=$ENV{"NUMPY_LIBRARY_DIR"} || "$vmd_library_dir/python/lib_$config_arch/lib/python2.5/site-packages/numpy/core/include";
+-  $python_libs        = $ENV{"PYTHON_LIBS"} || "-lpython2.5 -lpthread";
++  $python_libs        = $ENV{"PYTHON_LIBS"} || "-lpython3.14 -lpthread";
+ }
+ 
+ $python_defines     = "-DVMDPYTHON";
+@@ -2703,7 +2718,7 @@ if ($config_arch eq "LINUXAMD64") {
+     if ($config_cuda) {
+       $arch_nvccflags   .= " --machine 64 -O3 $cuda_include";
+       # nvcc compiles host code with the same C++ compiler as the rest of VMD
+-      $arch_nvccflags   .= " -ccbin $arch_ccpp";
++      $arch_nvccflags   .= " -ccbin $arch_ccpp" unless $ENV{"VMD_NVCC_CCBIN"};
+       $cuda_library     = "-L$cuda_dir/lib64";
+     }
+ 
+@@ -3962,8 +3977,7 @@ ${dssp_install}	-\$(CD) ..; \$(TAR) -cf - scripts | \\
+ 	(cd "$install_library_dir" ; \$(TAR) -xf -)
+ 	-\$(CD) ..; \$(TAR) -cf - python | \\
+ 	(cd "$install_library_dir"/scripts ; \$(TAR) -xf -)
+-	-\$(CD) ..; \$(TAR) -cf - plugins | \\
+-	(cd "$install_library_dir" ; \$(TAR) -xf -)
++	# Plugins are installed by the vmd2-plugins package.
+ 	-\$(CD) ..; \$(TAR) -cf - shaders | \\
+ 	(cd "$install_library_dir" ; \$(TAR) -xf -)
+ 	if [ -f ../$config_arch/OptiXShaders.ptx ]; then \\
+@@ -3972,22 +3986,13 @@ ${dssp_install}	-\$(CD) ..; \$(TAR) -cf - scripts | \\
+ 	-\$(COPY) ../data/.vmdrc ../data/.vmdsensors ../data/vmd_completion.dat "$install_library_dir"
+ 	\$(CD) $vmd_bin_dir ; \\
+ 	if [ -f run_vmd_tmp ]; then \$(DELETE) run_vmd_tmp; fi ; \\
+-	if [ ! -x "/bin/csh" ]; then \\
+-		\$(ECHO) "Info: /bin/csh shell not found, installing Bourne shell startup script instead" ; \\
+-		\$(ECHO) '#!/bin/sh' >> run_vmd_tmp ; \\
+-		\$(ECHO) 'defaultvmddir="$install_library_dir"' >> run_vmd_tmp ; \\
+-		\$(ECHO) 'vmdbasename=vmd' >> run_vmd_tmp ; \\
+-		cat $vmd_bin_sh >> run_vmd_tmp ; \\
+-	else \\
+-		\$(ECHO) '#!/bin/csh' >> run_vmd_tmp ; \\
+-		\$(ECHO) 'set defaultvmddir="$install_library_dir"' >> run_vmd_tmp ; \\
+-		\$(ECHO) 'set vmdbasename=vmd' >> run_vmd_tmp ; \\
+-		cat $vmd_bin_csh >> run_vmd_tmp ; \\
+-	fi ; \\
++	\$(ECHO) '#!/bin/sh' >> run_vmd_tmp ; \\
++	\$(ECHO) 'defaultvmddir=/usr/lib/$install_name' >> run_vmd_tmp ; \\
++	\$(ECHO) 'vmdbasename=vmd' >> run_vmd_tmp ; \\
++	cat $vmd_bin_sh >> run_vmd_tmp ; \\
+ 	chmod +x run_vmd_tmp ; \\
+ 	\$(COPY) run_vmd_tmp "$install_bin_dir"/$install_name ; \\
+ 	\$(DELETE) run_vmd_tmp
+-	\$(ECHO) Make sure "$install_bin_dir"/$install_name is in your path.
+ 	\$(ECHO) "VMD installation complete.  Enjoy!"
+ 
+ ##### remove most of the cruft

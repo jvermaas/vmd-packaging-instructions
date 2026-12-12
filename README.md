@@ -1,26 +1,38 @@
-# Compiling VMD on Ubuntu: A step by step guide
+# Packaging VMD 2 for Ubuntu 26.04: A step by step guide
 
-This guide is mostly modelled off of the excellent [guide by Robin Betz](https://robinbetz.com/blog/2015/01/08/compiling-vmd-with-python-support/).
-Our goal is to take someone who would like to compile VMD themselves, and show them how to integrate it together with Debian packaging tools for distribution on Ubuntu desktops.
-The steps are all largely self-contained, fetching the preliminaries from various sources so that you have the libraries you need for fully featured VMD (including Python support!).
+This guide takes someone who would like to compile VMD 2 themselves, and shows them how to build it into Debian packages for Ubuntu 26.04 (resolute) desktops.
+The result is three packages:
 
-1. [Get VMD source and other preliminaries](#get-vmd-source-and-other-preliminaries)
-2. [Setup Debian packaging requirements](#debian-package-structure)
-3. [Make changes to VMD source](#vmd-source-edits)
-4. [Compile](#debuild-builds-packages)
-5. [Install/make a repository](#adding-to-a-repository)
+- `vmd2-cuda`: VMD with CUDA and OptiX (GPU-accelerated QuickSurf and the like, plus the OptiX ray tracing renderers). It also starts on machines without an NVIDIA GPU; there it reports no CUDA devices.
+- `vmd2`: the same VMD without CUDA. It conflicts with `vmd2-cuda`, so install one or the other.
+- `vmd2-plugins`: the molfile readers and Tcl/Python plugins.
 
-For completeness, we also provide instructions for [building packages](#bonus-libraries-and-fpm) two raytracing libraries VMD can use.
+Both VMD packages include Python 3.14 support, the importable `vmd` Python module, and a Jupyter kernel ("VMD 2 (Python 3)").
 
-## Get VMD source and other preliminaries
+The original version of this guide, for VMD 1.9.4 on older Ubuntu releases, was modelled off of the excellent [guide by Robin Betz](https://robinbetz.com/blog/2015/01/08/compiling-vmd-with-python-support/).
+It is still in the history of this repository, at the last commit before the switch to VMD 2.
 
-This is pretty straightforward, since we'll need to grab a copy of the VMD source code, as well as packages that unlock VMD features.
-Getting the VMD source is easy, since you just go to the  [VMD download page](https://www.ks.uiuc.edu/Development/Download/download.cgi?PackageName=VMD) and grab a copy of the source.
-This will be a compressed archive, so you will need to uncompress it with `tar -zxf vmdsourcecode.tgz`, with the filenames actually looking something like: `vmd-1.9.4a57.src.tar.gz`.
-This specific alpha version is the one that is assumed throughout the guide, and may require revision to be used for other versions.
+1. [Get access to the VMD source](#get-access-to-the-vmd-source)
+2. [Install the build prerequisites](#install-the-build-prerequisites)
+3. [Set up the packaging directory](#set-up-the-packaging-directory)
+4. [Build the packages](#build-the-packages)
+5. [Sign the packages](#sign-the-packages)
+6. [Add the packages to a repository](#add-the-packages-to-a-repository)
 
-Now, there are other packages that we will need to grab that are not installed by default on Ubuntu installations.
-A number of these are available from [my PPA](https://launchpad.net/~josh-vermaas/+archive/ubuntu/vmd-things), and would be installed via the following commands.
+## Get access to the VMD source
+
+VMD 2 is developed in two GitLab repositories: [tcbgUIUC/vmd](https://gitlab.com/tcbgUIUC/vmd) and [tcbgUIUC/vmd-plugins](https://gitlab.com/tcbgUIUC/vmd-plugins).
+Cloning them needs access, which is not meant to be hard to get: the developers at UIUC keep track of who downloads the source so they can report it for their NIH funding.
+Make a GitLab account if you do not have one, open each project page, and use "Request access".
+Once you have access, you can clone over HTTPS (with a [personal access token](https://docs.gitlab.com/user/profile/personal_access_tokens/) as the password) or over SSH with a key added to your GitLab account.
+
+This guide builds the `rc/2.0.1-rc3` branch of both repositories, the 2.0.1 release candidate that the patches in [`patches/`](patches/) were made against.
+
+## Install the build prerequisites
+
+### Packages from the vmd-things PPA
+
+A few programs and libraries VMD uses are not in Ubuntu, and are available from [my PPA](https://launchpad.net/~josh-vermaas/+archive/ubuntu/vmd-things).
 
 ```bash
 #Add the repository
@@ -30,240 +42,139 @@ sudo apt-get update
 sudo apt install vmd-surf msms stride libactc actc-dev
 ```
 
+`actc-dev` (with `libactc`) is needed to build VMD. `vmd-surf`, `msms` and `stride` are programs VMD runs: SURF and MSMS for molecular surfaces, and STRIDE for secondary structure.
+
 The SURF 1.0 program from 1994 is packaged as `vmd-surf`, because there is an unrelated web browser package called `surf` that installs the same `/usr/bin/surf` path. `vmd-surf` declares a conflict with it, so apt will never pick the browser by mistake. The binary is still installed as `/usr/bin/surf`, which is where VMD expects to find it.
 
-There are also Debian packages that need to be installed as basic dependencies.
-```bash
-sudo apt install devscripts debhelper #Package building and general compilation
-sudo apt install libtachyon-mt-0-dev python3.10-dev tcl8.6-dev tk8.6-dev libnetcdf-dev libpng-dev python3-numpy python3-tk mesa-common-dev libglu1-mesa-dev libxinerama-dev libfltk1.3-dev coreutils sed #VMD required headers and libraries.
-```
+### Ubuntu packages
 
-To build VMD with CUDA, you will need a CUDA toolkit.
-You have two choices, using either the stock CUDA available from the Ubuntu repositories, or a more up to date version that comes from NVIDIA repositories.
-One note that will be important here, is that you *may* already have a CUDA toolkit installed.
-CUDA toolkits installed by NVIDIA will install CUDA to `/usr/local/cuda`, whereas the Ubuntu version will install CUDA to `/usr`.
-The version installed from the Ubuntu repositories is currently CUDA 10, which does not have support for the latest and greatest graphics cards.
-Thus, the rest of this tutorial will assume that you got CUDA directly from NVIDIA.
-If you use the version directly from Ubuntu, you will need to modify the `configure` [script](#`vmd/configure`) accordingly.
-The code below will install the CUDA toolkit from NVIDIA for Ubuntu 20.04.
-
+The build dependencies are listed in [`debian/control`](debian/control). Once the packaging directory is set up ([below](#set-up-the-packaging-directory)), the simplest way to install all of them is, from that directory:
 
 ```bash
-wget https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2204/x86_64/cuda-keyring_1.0-1_all.deb
-sudo dpkg -i cuda-keyring_1.0-1_all.deb
-sudo apt update
-sudo apt install cuda
+sudo apt install devscripts debhelper equivs
+sudo mk-build-deps -i -r debian/control
 ```
 
-If you prefer the older CUDA packages in the Ubuntu repositories, you'd do the following.
-I cannot emphasize enough how much of a pain it is to work with the Ubuntu version, which has at least one showstopping compilation bug in 22.04.
+`mk-build-deps` makes a placeholder package that depends on everything in `Build-Depends`, installs it (which pulls the dependencies in), and removes the placeholder again. The dependencies themselves stay installed.
+
+### CUDA
+
+`vmd2-cuda` is built with Ubuntu's own CUDA toolkit, `nvidia-cuda-toolkit` (CUDA 12.4 on 26.04), which `mk-build-deps` installs along with the other build dependencies.
+Using the distribution's toolkit keeps these instructions portable between Ubuntu releases: each release ships a toolkit that works with its own compilers and C library.
+
+Whatever toolkit you use, use one toolkit for everything: `nvcc`, the CUDA headers, and the static CUDA runtime.
+Mixing toolkits (for example Ubuntu's `nvcc` with headers from an NVIDIA toolkit in `/usr/local/cuda`) produces a VMD that reports "Detected a mismatch between CUDA runtime and GPU driver" and finds no GPUs.
+The `Makefile` sets this up:
+
+- `VMD_CUDA_DIR=/usr`: `nvcc`, the headers and `libcudart_static` all come from Ubuntu's packages.
+- `VMD_NVCC_CCBIN=/usr/lib/nvidia-cuda-toolkit/bin/g++`: `nvcc` compiles host code with Ubuntu's wrapper, which runs a GCC version the toolkit supports. Ubuntu's default GCC is usually newer than CUDA accepts. The rest of VMD builds with the default compiler.
+
+To build with a toolkit from NVIDIA instead, point both at it, for example `VMD_CUDA_DIR=/usr/local/cuda-12.6` and `VMD_NVCC_CCBIN=/usr/bin/g++-13`, and remove `nvidia-cuda-toolkit` and `nvidia-cuda-dev` from `Build-Depends`.
+
+### OptiX 8.1
+
+The OptiX renderers (`OptiXInternal`, `OptiXInteractive` and the interactive RTX display mode) are compiled against the OptiX 8.1 SDK headers.
+Since OptiX 7, the SDK is headers only: the OptiX runtime ships with the NVIDIA driver, so there is no library to package.
+Download the OptiX 8.1.0 SDK for Linux from [NVIDIA's developer site](https://developer.nvidia.com/designworks/optix/download) (under "All older versions"; it requires a free account), and package the headers with [fpm](https://github.com/jordansissel/fpm):
+
 ```bash
-sudo apt install nvidia-cuda-toolkit
+sudo apt install ruby
+sudo gem install fpm
+sh NVIDIA-OptiX-SDK-8.1.0-linux64-x86_64-*.sh --skip-license --include-subdir
+cd NVIDIA-OptiX-SDK-8.1.0-linux64-x86_64
+fpm -s dir -t deb -v 8.1.0 --iteration 1 --prefix=/usr -n liboptix-dev include/*
+sudo dpkg -i liboptix-dev_8.1.0-1_amd64.deb
 ```
 
-## Debian Package Structure
+This puts `optix.h` and friends in `/usr/include`, where the `Makefile` points VMD (`VMD_OPTIX_DIR=/usr`).
+NVIDIA's license does not allow redistributing the SDK, so keep this package to your own machines.
 
-Now is as good a time as any to put together the directory structure Ubuntu expects.
-The structure is defined by Debian, and as a result, the [Debian package building documentation](https://wiki.debian.org/Packaging/Intro) is the best source for getting our bearings.
-Debian expects a rigid directory structure for packaging:
+## Set up the packaging directory
+
+The packaging directory is a checkout of this repository, with the two VMD repositories cloned inside it as `vmd` and `plugins`:
+
 ```
-vmdpackaging
-|   vmd_1.9.4a57.orig.tar.gz
+vmd2-packaging
+|   Makefile        builds the plugins, vmd2, vmd2-cuda and the Python module
+|   vmd.png
 |
-└───vmd-1.9.4a57
-    |	Makefile
-    |	vmd.png
-    |
-    └───debian
-    |	|	changelog
-    |	|	control
-    |	|	compat
-    |	|	copyright
-    |	|	rules
-    |	└───source
-    |		|	format
-    |		|	include-binaries
-    └───vmd
-    └───plugins
+└───debian          control, rules, changelog, ...
+└───patches         Debian changes to the VMD and plugin sources
+└───vmd             clone of tcbgUIUC/vmd
+└───plugins         clone of tcbgUIUC/vmd-plugins
 ```
-
-The basics are that there is a "source tarball" (ending will `orig.tar.gz`) in the root of the file tree, and a directory within the tree with a name that matches the source tarball.
-Inside that directory is the debian subdirectory, which has a number of files.
-Feel free to copy from this github repository to start with.
 
 ```bash
-mkdir vmdpackaging
-cd vmdpackaging
-mv ~/vmd-1.9.4a57.src.tar.gz vmd_1.9.4a57.orig.tar.gz
-mkdir vmd-1.9.4a57
-cd vmd-1.9.4a57
-tar -zxf ../vmd_1.9.4a57.orig.tar.gz
-mv vmd-1.9.4a57 vmd
-#Get the initial, not totally broken debian files.
-git init
-git remote add origin https://github.com/jvermaas/vmd-packaging-instructions.git
-git fetch origin
-git checkout -b main --track origin/main
+git clone https://github.com/jvermaas/vmd-packaging-instructions.git vmd2-packaging
+cd vmd2-packaging
+git clone --branch rc/2.0.1-rc3 https://gitlab.com/tcbgUIUC/vmd.git vmd
+git clone --branch rc/2.0.1-rc3 https://gitlab.com/tcbgUIUC/vmd-plugins.git plugins
+for p in patches/*.patch; do patch -p1 < $p; done
 ```
 
-There are *going* to be things we might want to edit here. Start with `debian/control`, which helpfully lists the build-dependencies for building VMD and its plugins.
-This the build-dependencies here are why we installed all those packages above.
-Change the maintainer (line 4) and move on.
-If you make your own changes to the VMD source, you'd note them in `debian/changelog`.
-Otherwise, we are ready to make changes to the VMD source itself that sort out what options we want to use.
+The patches change only what a Debian build needs:
 
-## VMD Source Edits
+- [`01-plugins-gcc-fixes.patch`](patches/01-plugins-gcc-fixes.patch): lets STAMP, ClustalW and RNAView compile with current GCC, and builds cionize with CUDA.
+- [`02-vmd-source-fixes.patch`](patches/02-vmd-source-fixes.patch): points `vmd.sh` at `/usr/bin/stride`, `/usr/bin/surf` and `/usr/bin/tachyon`; offscreen (EGL) rendering in the Python module, so `render snapshot` works in a Jupyter kernel; a bound on transparent surface recursion in the OptiX renderer; and `trans.get_center`/`set_center` in Python matching Tcl's `molinfo get/set center`.
+- [`03-vmd-configure-debian.patch`](patches/03-vmd-configure-debian.patch): `vmd/configure` settings. It installs into `debian/<package>/usr/lib/vmd2` with a `/bin/sh` launcher, uses Ubuntu's FLTK, libpng and Python 3.14, takes CUDA from `VMD_CUDA_DIR` with `VMD_NVCC_CCBIN` as `nvcc`'s host compiler, and leaves out the `sm_100` (Blackwell) GPU target, which needs CUDA 12.8 or newer.
 
-There are a number of areas where you'll need to change things in order to build VMD starting from the released tarball.
+To build a different VMD branch, clone that instead and apply the patches again; a hunk that no longer applies points at what has changed upstream.
 
-### `Makefile`
+Before building, add your own entry at the top of `debian/changelog` (`dch -i` does this) and change the `Maintainer` line of `debian/control`, so that the packages carry your name.
 
-Check the general makefile first, which defines the optional compilation flags that VMD will be using.
-The basic line that is easy to support with just Ubuntu packages from the general repository is: `OPENGL TK FLTK IMD ACTC XINERAMA LIBTACHYON ZLIB LIBPNG NETCDF TCL PYTHON PTHREADS NUMPY COLVARS CUDA`
-Two optional raytrace renderers are easy enough to add, but require that packages are installed to support those renderers.
-See the section [below](#bonus-libraries-and-fpm) to install `LIBOPTIX` and `LIBOSPRAY2`.
-If you choose to add these rendering engines, you'll need to uncomment two commented lines in the `Makefile`.
-
-### `plugins/Make-arch`
-
-We are building with tcl8.6, but tcl8.5 is listed in many places within Make-arch.
-We can replace these with a `sed` one-liner.
-```bash
-sed -i 's/tcl8.5/tcl8.6/g' plugins/Make-arch
-```
-
-### `vmd/configure`
-
-This is a perl script that generates the `Makefile` that VMD actually compiles from.
-As you can see from [Robin's guide](https://robinbetz.com/blog/2015/01/08/compiling-vmd-with-python-support/), there are a *ton* of things to change here.
-What the changes entail are to change libraries and change where the linker should look for the files.
-However, to save everyone's sanity, you can just copy this from one directory up. `cp edited/configure vmd/configure`
-
-### `vmd/bin/vmd.sh`
-This has stride, tachyon, and surf executables set to weird paths. I put them in `/usr/bin`.
-```diff
-@@ -436,31 +436,37 @@
- 
- # set the path to a few external programs
- # Stride -- used to generate cartoon representations etc.
-+STRIDE_BIN="/usr/bin/stride"
-+export STRIDE_BIN
- if [ -z "$STRIDE_BIN" ]
- then
-   if [ -x "$MASTERVMDDIR/stride_$ARCH" ]
-   then
--    STRIDE_BIN="$VMDDIR/stride_$ARCH"
-+    STRIDE_BIN="/usr/bin/stride"
-     export STRIDE_BIN
-   fi
- fi
- 
- # Surf -- used to generate molecular surfaces
-+SURF_BIN="/usr/bin/surf"
-+export SURF_BIN
- if [ -z "$SURF_BIN" ]
- then
-   if [ -x "$MASTERVMDDIR/surf_$ARCH" ]
-   then
--    SURF_BIN="$VMDDIR/surf_$ARCH"
-+    SURF_BIN="/usr/bin/surf"
-     export SURF_BIN
-   fi
- fi
- 
- # Tachyon -- used to generate ray traced graphics
-+TACHYON_BIN="/usr/bin/tachyon"
-+export TACHYON_BIN
- if [ -z "$TACHYON_BIN" ]
- then
-   if [ -x "$MASTERVMDDIR/tachyon_$ARCH" ]
-   then
--    TACHYON_BIN="$VMDDIR/tachyon_$ARCH"
-+    TACHYON_BIN="/usr/bin/tachyon"
-     export TACHYON_BIN
-   fi
- fi
-```
-Again, you could copy this from the edited version from github. `cp edited/vmd.sh vmd/bin/vmd.sh`
-
-## Debuild builds packages
-
-The build process itself is largely automated by `debuild`, run from the base directory we have been working from (`vmdpackaging/vmd-1.9.4a57`).
+## Build the packages
 
 ```bash
-debuild -b
+debuild -b -us -uc
 ```
 
-This rolls through compiling the plugins and VMD itself, generating three packages in the `vmdpackaging` directory.
-Note that this generates *unsigned* packages, since y'all don't have my gpg key.
-If you want/need signed packages, you'll need to edit `debian/changelog` to have the most recent edit signed by the name and email address matching your [gpg key](https://help.ubuntu.com/community/GnuPrivacyGuardHowto).
-Without a gpg key, you may get errors about generating unsigned packages.
-This is to be expected, and so long as the `.deb` files are produced, these errors can be ignored.
-To install these packages directly, you would do something like:
+This compiles the plugins, VMD without CUDA (`vmd2/`), VMD with CUDA and OptiX (`vmd2-cuda/`) and the Python module (`vmd2-python/`), and puts the `.deb` files one directory up.
+`-b` builds only the binary packages; a source package would also include the `vmd` and `plugins` git histories.
+The install step reports that `ug.pdf` and the `stride`, `surf` and `tachyon` binaries for `LINUXAMD64` could not be copied. That is expected: those programs come from Ubuntu and the PPA instead.
+
+To check that a single toolkit was used, every `nvcc` line in the build log should start with `/usr/bin/nvcc -ccbin /usr/lib/nvidia-cuda-toolkit/bin/g++`, and no CUDA directory under `/usr/local` should appear:
+
 ```bash
-cd .. #Puts you in the right directory.
-sudo dpkg -i vmd-cuda_1.9.4a57-1_amd64.deb vmd-plugins_1.9.4a57-1_amd64.deb
+grep -c '/usr/bin/nvcc -ccbin /usr/lib/nvidia-cuda-toolkit/bin/g++' ../vmd2_*_amd64.build
+grep -o -E '/usr/local/cuda[^ ]*' ../vmd2_*_amd64.build | sort -u   # should print nothing
 ```
 
-This would get you a `vmd` command already added to your path, which includes Python support through system Python libraries.
-At this point, you'd be done, with a functional VMD installation.
-If you are interested in additional functionality, you could add in extra pieces, such as the [tpr reader plugin](https://github.com/jvermaas/vmd-tprreader).
-The `fastpbc` command is also turned off by default, and can be turned on by editing `vmd/src/tcl_commands.C`, and eliminating preprocessor directives that skip `fastpbc` (line 283).
+To install directly:
 
-## Adding to a repository
+```bash
+cd ..
+sudo apt install ./vmd2-cuda_*_amd64.deb ./vmd2-plugins_*_amd64.deb
+```
 
-If you want to host these packages for any reason to facilitate multiple computers keeping up to date via apt, it can be useful to create your own repository.
-Alot of the setup to make your own repository comes from the [debian manual](https://wiki.debian.org/DebianRepository/SetupWithReprepro).
+`vmd2` is then on your path. On a machine with an NVIDIA GPU, the startup messages should include "Detected 1 available CUDA accelerator" and "Detected 1 available OptiX ray tracing accelerator".
+
+## Sign the packages
+
+To put the packages in an apt repository, sign them with your [gpg key](https://help.ubuntu.com/community/GnuPrivacyGuardHowto):
+
+```bash
+debsign ../vmd2_*_amd64.changes
+```
+
+`debsign` picks the key that matches the name and email of the newest `debian/changelog` entry; use `-k <fingerprint>` to choose another.
+Over ssh, the default graphical passphrase prompt opens on the remote machine's own screen, where nobody sees it, and the signing times out. Ask for the passphrase in the terminal instead:
+
+```bash
+GPG_TTY=$(tty) debsign -p 'gpg --pinentry-mode loopback' ../vmd2_*_amd64.changes
+```
+
+## Add the packages to a repository
+
+If you want to host these packages so that multiple computers keep up to date via apt, it can be useful to create your own repository.
+A lot of the setup comes from the [Debian manual](https://wiki.debian.org/DebianRepository/SetupWithReprepro).
 With the setup complete, the commands to add the newly built packages to the repository are something like this:
 
 ```bash
 cd /var/www/repos/apt/ubuntu/
-sudo reprepro includedeb focal ~/vmdpackaging/vmd-cuda_1.9.4a57-1_amd64.deb
-sudo reprepro includedeb focal ~/vmdpackaging/vmd-plugins_1.9.4a57-1_amd64.deb
-sudo reprepro includedeb focal ~/vmdpackaging/vmd_1.9.4a57-1_amd64.deb
+sudo reprepro includedeb resolute ~/vmd2_2.0.1~rc3_amd64.deb
+sudo reprepro includedeb resolute ~/vmd2-cuda_2.0.1~rc3_amd64.deb
+sudo reprepro includedeb resolute ~/vmd2-plugins_2.0.1~rc3_amd64.deb
 ```
 
-
-# Bonus Libraries and fpm
-
-There are optional libraries VMD uses to unlock specific features, principally those distributed by NVIDIA ([OptiX](https://developer.nvidia.com/designworks/optix/download)) and Intel ([ospray](https://www.ospray.org/downloads.html)) for ray-trace rendering.
-The APIs for these libraries change from time to time.
-While any OSPRay version in the 2.X branch should work (we've tested 2.8.0 and 2.4.0), OptiX is much pickier.
-VMD currently assumes the API from OptiX 6.5.0, which is under the "All older versions" button on the OptiX download page.
-
-Both Intel and NVIDIA have big scary legal teams that mean that it is important to pay closer attention to licenses.
-OSPRAY is under a permissive [Apache license](http://www.apache.org/licenses/LICENSE-2.0).
-OptiX has a different license, so we'll need to download that explicitly from NVIDIA.
-Leveraging [fpm](https://github.com/jordansissel/fpm), a simplified ruby gems package for debian packaging, we can make packages for both ospray and OptiX.
-To install fpm, you would do this:
-```bash
-sudo apt install ruby
-sudo gem install fpm
-```
-
-With fpm, making a Debian package is super simple for precompiled libraries:
-
-```bash
-wget https://github.com/ospray/OSPRay/releases/download/v2.8.0/ospray-2.8.0.x86_64.linux.tar.gz
-tar -zxf ospray-2.8.0.x86_64.linux.tar.gz
-mv ospray-2.8.0.x86_64.linux/lib lib
-mv ospray-2.8.0.x86_64.linux/include include
-fpm -s dir -t deb -v 2.8.0 --iteration 1 --prefix=/usr -n libospray lib/*
-fpm -s dir -t deb -v 2.8.0 --iteration 1 --prefix=/usr -n libospray-dev include/*
-sudo dpkg -i libospray*
-```
-
-The basic idea is to untar the precompiled library, move the `lib` and `include` subdirectories into somewhere accessible, and use `fpm` to build debian packages from the directory structures.
-We can do something similar with OptiX.
-To get the OptiX library (specifically the 6.5 version VMD's API expects, which is under "all older versions"), you would download `NVIDIA-OptiX-SDK-6.5.0-linux64.sh` from [NVIDIA's developer site](https://developer.nvidia.com/designworks/optix/download), which requires a free account.
-Once downloaded, you would run the shell script, and create packages out of it.
-
-```bash
-chmod 755 NVIDIA-OptiX-SDK-6.5.0-linux64.sh
-./NVIDIA-OptiX-SDK-6.5.0-linux64.sh #Note that you need to answer some interactive questions at this step.
-cd NVIDIA-OptiX-SDK-6.5.0-linux64/
-mv lib64 lib
-fpm -s dir -t deb -v 6.5.0 --iteration 1 --prefix=/usr -n liboptix lib/*
-fpm -s dir -t deb -v 6.5.0 --iteration 1 --prefix=/usr -n liboptix-dev include/*
-sudo dpkg -i liboptix*
-```
+`reprepro` refuses to add a version lower than the one already there (for example 2.0.1~rc3 over a 2.1.0 beta). To go back to a lower version, first remove the old one with `sudo reprepro remove resolute vmd2 vmd2-cuda vmd2-plugins`.
+Machines that have the higher version installed will not move to the lower one by themselves; on each, run `sudo apt install --allow-downgrades vmd2-cuda=<version> vmd2-plugins=<version>`.

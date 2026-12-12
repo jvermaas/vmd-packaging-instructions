@@ -1,0 +1,1099 @@
+diff --git a/plugins/cionize/Makefile.specialbuilds b/plugins/cionize/Makefile.specialbuilds
+index 8b3dd2500..89e3f8302 100644
+--- a/plugins/cionize/Makefile.specialbuilds
++++ b/plugins/cionize/Makefile.specialbuilds
+@@ -254,7 +254,7 @@ linux-cubin:
+ 	"CCFLAGS   = -Wall -m32 -O2 -DCUDA" \
+ 	"CXX  = c++" \
+ 	"CXXFLAGS   = -Wall -m32 -O2 -DCUDA" \
+-	"CUDACC = /usr/local/encap/$(CUDAVERSION)/bin/nvcc" \
++	"CUDACC = /usr/bin/nvcc" \
+ 	"CUDALIBS = -L$(CUDAHOME)/common/lib -lcuda -lcudart" \
+ 	"CUDACCFLAGS = -O2 --machine 32 $(CUDAINCS) -I$(CUDAHOME)/common/inc" \
+ 	"ARCH = LINUX" \
+@@ -268,7 +268,7 @@ linux-cuda:
+ 	"CCFLAGS   = -Wall -m32 -O2 -DCUDA" \
+ 	"CXX  = c++" \
+ 	"CXXFLAGS   = -Wall -m32 -O2 -DCUDA" \
+-	"CUDACC = /usr/local/encap/$(CUDAVERSION)/bin/nvcc" \
++	"CUDACC = /usr/bin/nvcc" \
+ 	"CUDALIBS = -L$(CUDAHOME)/common/lib -lcuda -lcudart" \
+ 	"CUDACCFLAGS = -O2 --machine 32 $(CUDAINCS) -I$(CUDAHOME)/common/inc" \
+ 	"ARCH = LINUX" \
+@@ -282,7 +282,7 @@ linux-cuda-thr:
+ 	"CCFLAGS   = -Wall -m32 -O5 -ffast-math -fomit-frame-pointer -fno-math-errno -DCUDA -DTHR -msse3 -DBINARY_GRIDFILE" \
+ 	"CXX  = gcc" \
+ 	"CXXFLAGS   = -Wall -m32 -O5 -ffast-math -fomit-frame-pointer -fno-math-errno -DCUDA -DTHR -msse3 -DBINARY_GRIDFILE" \
+-	"CUDACC = /usr/local/encap/$(CUDAVERSION)/bin/nvcc" \
++	"CUDACC = /usr/bin/nvcc" \
+ 	"CUDALIBS = -L$(CUDAHOME)/common/lib -lcudart" \
+ 	"CUDACCFLAGS = -O3 --machine 32 $(CUDAINCS) -I$(CUDAHOME)/common/inc -DTHR" \
+ 	"ARCH = LINUX" \
+diff --git a/plugins/clustalw/src/trees.c b/plugins/clustalw/src/trees.c
+index f092f5476..3b961bc59 100644
+--- a/plugins/clustalw/src/trees.c
++++ b/plugins/clustalw/src/trees.c
+@@ -627,14 +627,6 @@ void nj_tree(char **tree_description, FILE *tree)
+ 
+ #else /* ORIGINAL_NJ_TREE */
+ 
+-void nj_tree(char **tree_description, FILE *tree) {
+-	void fast_nj_tree();
+- 
+-	/*fprintf(stderr, "****** call fast_nj_tree() !!!! ******\n");*/
+-	fast_nj_tree(tree_description, tree);
+-}
+-
+-
+ /****************************************************************************
+  * [ Improvement ideas in fast_nj_tree() ] by DDBJ & FUJITSU Limited.
+  *						written by Tadashi Koike
+@@ -777,7 +769,7 @@ void nj_tree(char **tree_description, FILE *tree) {
+ 
+ void fast_nj_tree(char **tree_description, FILE *tree)
+ {
+-	register int i;
++	int i;
+ 	sint l[4],nude,k;
+ 	sint nc,mini,minj,j,ii,jj;
+ 	double fnseqs,fnseqs2=0,sumd;
+@@ -1245,6 +1237,13 @@ void fast_nj_tree(char **tree_description, FILE *tree)
+ 	ckfree(tvalid);
+ 
+ }
++
++void nj_tree(char **tree_description, FILE *tree) {
++	// void fast_nj_tree();
++
++	/*fprintf(stderr, "****** call fast_nj_tree() !!!! ******\n");*/
++	fast_nj_tree(tree_description, tree);
++}
+ #endif /* ORIGINAL_NJ_TREE */
+ 
+ 
+diff --git a/plugins/rnaview/src/rna_header.h b/plugins/rnaview/src/rna_header.h
+index 169a326be..eab63ef4c 100644
+--- a/plugins/rnaview/src/rna_header.h
++++ b/plugins/rnaview/src/rna_header.h
+@@ -430,7 +430,7 @@ void rot_2_Yaxis (long num_residue,  double *z, long **seidx, double **xyz );
+ 
+ void rot_mol (long num_residue,  char **AtomName,char **ResName, char *ChainID,
+               long *ResSeq, double **xyz, long **seidx, long *RY);
+-void process_3d_fig();
++// void process_3d_fig();
+ /*
+ void process_2d_fig(long num_residue, char *bseq, long **seidx, long *RY,
+                     char **AtomName, char **ResName, char *ChainID,
+diff --git a/plugins/rnaview/src/rnaview.c b/plugins/rnaview/src/rnaview.c
+index 1d1a10a5a..d45844e2d 100644
+--- a/plugins/rnaview/src/rnaview.c
++++ b/plugins/rnaview/src/rnaview.c
+@@ -8,6 +8,7 @@
+ #include <sys/types.h>
+ #include "nrutil.h"
+ #include "rna.h"
++#include "vrml.h"
+ long PS=0, VRML=0, ANAL=0, CHAIN=0, ALL=0; /*globle variables */
+ long ARGC=0, XML=0, HETA=1; /* include all Heta atoms */
+ char **ARGV; 
+diff --git a/plugins/stamp/src/dosort.c b/plugins/stamp/src/dosort.c
+index b2fc97d63..5f4b2303b 100644
+--- a/plugins/stamp/src/dosort.c
++++ b/plugins/stamp/src/dosort.c
+@@ -33,7 +33,15 @@
+ *****************************************************************************/
+ #include <stamp.h>
+ 
+-int comp();
++/*************************************************************************
++comp:  compare two scores in the sortarr array
++-------------------------------------------------------------------------*/
++int comp(const void * left, const void *right)
++{
++  const struct path* pl = (const struct path*)left;
++  const struct path* pr = (const struct path*)right;
++  return pr->score - pl->score;
++}
+ 
+ /*************************************************************************
+ dosort:  Version 2:  create the sortarr array, then copy the values
+@@ -88,11 +96,4 @@ struct path *dosort(struct olist *result, int *lena, int *total) {
+   
+ }
+ 
+-/*************************************************************************
+-comp:  compare two scores in the sortarr array
+--------------------------------------------------------------------------*/
+-int comp(left,right)
+-     struct path *left, *right;
+-{
+-  return right->score - left->score;
+-}
++
+diff --git a/plugins/stamp/src/matinv.c b/plugins/stamp/src/matinv.c
+index acfc64e7b..41d716c0e 100644
+--- a/plugins/stamp/src/matinv.c
++++ b/plugins/stamp/src/matinv.c
+@@ -44,8 +44,24 @@
+ 
+ void lubksb(float **A, int n, int *indx, float b[]);
+ int ludcmp(float **a, int n, int *indx, float *d);
+-float *vector(int nl, int nh);
+-void free_vector(float *v, int nl, int nh);
++float *vector(int nl, int nh)
++{
++        float *v;
++
++        v=(float *)malloc((unsigned) (nh-nl+1)*sizeof(float));
++        if(!v) {
++	    printf("allocation failure in vector()");
++	    exit(-1);
++	}
++
++        return v-nl;
++}
++
++
++void free_vector(float *v, int nl, int nh)
++{
++        free((char*) (v+nl));
++}
+ 
+ 
+ void matinv(float **a, float **y, float *d, int *indx) {
+@@ -106,8 +122,7 @@ int ludcmp(float **a, int n, int *indx, float *d)
+ {
+ 	int i,imax=0,j,k;
+ 	float big,dum,sum,temp;
+-	float *vv,*vector();
+-	void free_vector();
++	float *vv;
+ 
+ 	vv=vector(1,n);
+ 	*d=1.0;
+@@ -158,21 +173,3 @@ int ludcmp(float **a, int n, int *indx, float *d)
+ 	free_vector(vv,1,n);
+         return 0;
+ }
+-float *vector(int nl, int nh)
+-{
+-        float *v;
+-
+-        v=(float *)malloc((unsigned) (nh-nl+1)*sizeof(float));
+-        if(!v) {
+-	    printf("allocation failure in vector()");
+-	    exit(-1);
+-	}
+-	
+-        return v-nl;
+-}
+-
+-
+-void free_vector(float *v, int nl, int nh)
+-{
+-        free((char*) (v+nl));
+-}
+diff --git a/plugins/stamp/src/qkfit.c b/plugins/stamp/src/qkfit.c
+index 12ff966eb..46d8d65f8 100644
+--- a/plugins/stamp/src/qkfit.c
++++ b/plugins/stamp/src/qkfit.c
+@@ -67,397 +67,97 @@
+ 
+ #include <stdio.h>
+ #include <f2c.h>
++#include <math.h>
+ 
+ /* Table of constant values */
+ 
+ static integer c__3 = 3;
+ static integer c__0 = 0;
+ 
+-/* Subroutine */ 
+-int qkfit(doublereal *umat, doublereal *rtsum, doublereal *r, integer *entry_) {
+-
+-    /* Initialized data */
+-
+-    static doublereal eps = 1e-5;
+-    static doublereal pi = 3.14159265358979;
+-    static doublereal one = 1.;
+-    static doublereal two = 2.;
+-    static doublereal three = 3.;
+-    static doublereal half = .5;
+-    static doublereal third = .333333333;
+-    static doublereal forthr = 1.333333333;
+-    static struct {
+-       doublereal fill_1[1];
+-       doublereal e_2[2];
+-       doublereal fill_3[2];
+-       doublereal e_4;
+-       doublereal fill_5[3];
+-	} equiv_6 = { {0}, {0.0}, {0.0}, 0, {0.0} };
+-
+ 
++/*---- SUBROUTINE TO COMPUTE EIGENVALUES & EIGENVECTORS OF A REAL SYMMETRIC*/
++/* ---- MATRIX, STOLEN FROM IBM SSP MANUAL (SEE P165) */
++/* ---- DESCRIPTION OF PARAMETERS - */
++/* ---- A - ORIGINAL MATRIX STORED COLUMNWISE AS UPPER TRIANGLE ONLY, */
++/* ---- I.E. "STORAGE MODE" = 1.  EIGENVALUES ARE WRITTEN INTO DIAGONAL */
++/* ---- ELEMENTS OF A  I.E.  A(1)  A(3)  A(6)  FOR A 3*3 MATRIX. */
++/* ---- R - RESULTANT MATRIX OF EIGENVECTORS STORED COLUMNWISE IN SAME */
++/* ---- ORDER AS EIGENVALUES. */
++/* ---- N - ORDER OF MATRICES A & R. */
++/* ---- MV = 0 TO COMPUTE EIGENVALUES & EIGENVECTORS. */
++/* Subroutine */ int eigen_(doublereal *a, doublereal *r, integer *n, integer *mv)
++{
+     /* System generated locals */
+-    integer i_1;
+-    static doublereal equiv_7[9];
++    integer i_1, i_2;
++    doublereal d_1;
+ 
+     /* Builtin functions */
+-    double sqrt(), d_sign(), atan(), cos();
++    // double sqrt();
+ 
+     /* Local variables */
+-    static doublereal diff;
+-    static integer isig;
+-    static doublereal detu, root[3];
+-#define a ((doublereal *)&equiv_6)
+-#define b (equiv_7)
+-    static integer i, j, k;
+-    static doublereal s, t;
+-    extern /* Subroutine */ int eigen_();
+-    static doublereal digav, theta, argsq, b1, b2;
+-    extern /* Subroutine */ int esort_();
+-    static doublereal cos3th, cc, b13, dd, b23;
+-    static integer ia;
+-    static doublereal b33, qq, rt;
+-#define usqmat ((doublereal *)&equiv_6)
+-#define aam ((doublereal *)&equiv_6)
+-#define bam ((doublereal *)&equiv_6 + 4)
+-#define cam ((doublereal *)&equiv_6 + 8)
+-#define fam ((doublereal *)&equiv_6 + 7)
+-#define gam ((doublereal *)&equiv_6 + 6)
+-#define ham ((doublereal *)&equiv_6 + 3)
+-    static doublereal du11, du21, du31;
+-#define utr (equiv_7)
+-
+-
+-
+-
++    static doublereal cosx, sinx, cosx2, sinx2;
++    static integer i, j, l, m;
++    static doublereal x, y, range, anorm, sincs, anrmx;
++    static integer ia, ij, il, im, ll, lm, iq, mm, lq, mq, ind, ilq, imq, ilr,
++	     imr;
++    static doublereal thr;
+ 
++/* ---- DOUBLE PRECISION A,R,ANORM,ANRMX,THR,X,Y,SINX,SINX2,COSX, */
++/* 	1COSX2,SINCS,RANGE */
++/*---- FOR DOUBLE PRECISION, SQRT IN STATEMENTS 40,68,75&78 MUST BE DSQRT,
++*/
++/* ---- ABS IN 62 MUST BE DABS AND 1.E-6 IN 5 MUST BE 1.D-12 . */
+     /* Parameter adjustments */
+-    r -= 4;
+-    umat -= 4;
++    --r;
++    --a;
+ 
+     /* Function Body */
+-    isig = 1;
+-    if (*entry_ == 1) {
+-	goto L200;
+-    }
+-/*     CALC DET OF UMAT */
+-
+-    du11 = umat[8] * umat[12] - umat[11] * umat[9];
+-    du21 = umat[11] * umat[6] - umat[5] * umat[12];
+-    du31 = umat[5] * umat[9] - umat[8] * umat[6];
+-    detu = umat[4] * du11 + umat[7] * du21 + umat[10] * du31;
+-    if (detu < 0.) {
+-	isig = -1;
+-    }
+-
+-/*     FORM USQMAT AS POSITIVE SEMI DEFINITE MATRIX */
+-
+-    for (j = 1; j <= 3; ++j) {
+-	i_1 = j;
+-	for (i = 1; i <= i_1; ++i) {
+-	    usqmat[i + j * 3 - 4] = umat[i * 3 + 1] * umat[j * 3 + 1] + umat[
+-		    i * 3 + 2] * umat[j * 3 + 2] + umat[i * 3 + 3] * umat[j * 
+-		    3 + 3];
+-/* L105: */
+-	}
+-/* L110: */
+-    }
+-/* %    WRITE(6,999) USQMAT */
+-
+-/*     REDUCE AVG OF DIAGONAL TERMS TO ZERO */
+-
+-    digav = (*aam + *bam + *cam) * third;
+-/* %    WRITE(6,999) DIGAV */
+-    *aam -= digav;
+-    *bam -= digav;
+-    *cam -= digav;
+-
+-/*     SETUP COEFFS OF SECULAR EQUATION OF MATRIX WITH TRACE ZERO */
+-
+-    cc = *fam * *fam + *gam * *gam + *ham * *ham - *aam * *bam - *bam * *cam 
+-	    - *cam * *aam;
+-    dd = *aam * *bam * *cam + two * (*fam * *gam * *ham) - *aam * *fam * *fam 
+-	    - *bam * *gam * *gam - *cam * *ham * *ham;
+-
+-/*     THE SECULAR EQN IS Y**3-CC*Y-DD=0  AND DD IS DET(USQMAT) */
+-/*     REDUCE THIS TO THE FORM COS**3-(3/4)COS- */
+-/*     (1/4)COS3THETA = 0 */
+-/*     WITH SOLUTIONS COSTHETA.  SO Y=QQ*COSTHETA */
+-
+-    if (cc <= eps) {
+-	goto L115;
+-    }
+-    qq = sqrt(forthr * cc);
+-    cos3th = three * dd / (cc * qq);
+-    if (abs(cos3th) > one) {
+-/*	cos3th = d_sign(&one, &cos3th);  */
+-/*      Change suggested by Andrew Torda with many thanks, etc. eliminates the need for the FORTRAN libraries */
+-	cos3th = (cos3th > 0 ? one:-one); 
+-
+-    }
+-
+-/*     FUNCTION ARCOS */
+-
+-    if (cos3th != 0.) {
+-	goto L1200;
+-    }
+-/* L1100: */
+-    theta = (float)1.570796327;
+-    goto L1400;
+-L1200:
+-    argsq = cos3th * cos3th;
+-    theta = atan(sqrt((float)1. - argsq) / cos3th);
+-    if (cos3th < 0.) {
+-	theta = pi - theta;
++/* L5: */
++    range = (float)1e-6;
++    if (*mv - 1 != 0) {
++	goto L10;
++    } else {
++	goto L25;
+     }
+-L1400:
+-
+-/*     ROOTS IN ORDER OF SIZE GO 1,2,3 1 LARGEST */
+-
+-    theta *= third;
+-    root[0] = qq * cos(theta);
+-    diff = half * sqrt(three * (qq * qq - root[0] * root[0]));
+-    root[1] = -root[0] * half + diff;
+-    root[2] = -root[0] * half - diff;
+-    goto L120;
+-L115:
+-
+-/*     SPECIAL FOR TRIPLY DEGENERATE */
+-
+-    root[0] = (float)0.;
+-    root[1] = (float)0.;
+-    root[2] = (float)0.;
+-L120:
+-/*     ADD ON DIGAV AND TAKE SQRT */
+-    for (j = 1; j <= 3; ++j) {
+-	rt = root[j - 1] + digav;
+-	if (rt < eps) {
+-	    rt = (float)0.;
++L10:
++    iq = -(*n);
++    i_1 = *n;
++    for (j = 1; j <= i_1; ++j) {
++	iq += *n;
++	i_2 = *n;
++	for (i = 1; i <= i_2; ++i) {
++	    ij = iq + i;
++	    r[ij] = (float)0.;
++	    if (i - j != 0) {
++		goto L20;
++	    } else {
++		goto L15;
++	    }
++L15:
++	    r[ij] = (float)1.;
++L20:
++	    ;
+ 	}
+-	root[j - 1] = sqrt(rt);
+-/* L125: */
+-    }
+-/* %    WRITE(6,999) ROOT */
+-/*     IF DETU IS <0 CHANGE SIGN OF ROOT(3) */
+-    if (isig == -1) {
+-	root[2] = -root[2];
+     }
+-    *rtsum = root[0] + root[1] + root[2];
+-/* %    WRITE(6,999) RTSUM */
+-    return 0;
+-
+-/*     THIS IS THE FANCY PART */
+-
+-L200:
+-
+-/*     FORM USQ = (UT).U    (IN UPPER TRIANGULAR SYMMETRIC STORAGE MODE) 
+-*/
+-
+-    for (i = 1; i <= 3; ++i) {
+-	for (j = i; j <= 3; ++j) {
+-/* SMJS Changed to be like Robs version */
+-	    t = (doublereal)0.;
+-	    for (k = 1; k <= 3; ++k) {
+-		t += umat[k + i * 3] * umat[k + j * 3];
+-/* L210: */
++/* ---- INITIAL AND FINAL NORMS (ANORM & ANRMX) */
++L25:
++    anorm = (float)0.;
++    i_2 = *n;
++    for (i = 1; i <= i_2; ++i) {
++	i_1 = *n;
++	for (j = i; j <= i_1; ++j) {
++	    if (i - j != 0) {
++		goto L30;
++	    } else {
++		goto L35;
+ 	    }
++L30:
+ 	    ia = i + (j * j - j) / 2;
+-	    utr[ia - 1] = t;
+-/* L220: */
+-	}
+-    }
+-/* %    WRITE(6,999) UTR */
+-
+-/*     CALCULATE EIGENVALUES AND VECTORS */
+-
+-    eigen_(utr, a, &c__3, &c__0);
+-    esort_(utr, a, &c__3, &c__0);
+-/* %    WRITE(6,999) UTR */
+-
+-    root[0] = utr[0];
+-    root[1] = utr[2];
+-    root[2] = utr[5];
+-/* %    WRITE(6,999) ROOT */
+-/* %    WRITE(6,999) A */
+-
+-/*     SET A3 = A1 CROSS A2 */
+-/*     ROOTS ARE IN ORDER R(1) >= R(2) >= R(3) >= 0 */
+-
+-    a[6] = a[1] * a[5] - a[2] * a[4];
+-    a[7] = a[2] * a[3] - a[0] * a[5];
+-    a[8] = a[0] * a[4] - a[1] * a[3];
+-/* %    WRITE(6,999) A */
+-
+-/*     VECTOR SET B=U.A */
+-
+-    for (i = 1; i <= 3; ++i) {
+-	for (j = 1; j <= 3; ++j) {
+-/* SMJS Changed to be like Robs version */
+-	    t = (doublereal)0.;
+-	    for (k = 1; k <= 3; ++k) {
+-/* L230: */
+-		t += umat[j + k * 3] * a[k + i * 3 - 4];
+-	    }
+-	    b[j + i * 3 - 4] = t;
+-/* L240: */
+-	}
+-    }
+-
+-/*      NORMALIZE B1 AND B2 AND CALCULATE B3 = B1 CROSS B2 */
+-
+-    b1 = sqrt(b[0] * b[0] + b[1] * b[1] + b[2] * b[2]);
+-    b2 = sqrt(b[3] * b[3] + b[4] * b[4] + b[5] * b[5]);
+-    for (i = 1; i <= 3; ++i) {
+-	b[i - 1] /= b1;
+-/* L250: */
+-	b[i + 2] /= b2;
+-    }
+-
+-/*      CHECK FOR LEFT HANDED ROTATION */
+-
+-    b13 = b[1] * b[5] - b[2] * b[4];
+-    b23 = b[2] * b[3] - b[0] * b[5];
+-    b33 = b[0] * b[4] - b[1] * b[3];
+-
+-    s = b13 * b[6] + b23 * b[7] + b33 * b[8];
+-    if (s < 0.) {
+-	isig = -1;
+-    }
+-    b[6] = b13;
+-    b[7] = b23;
+-    b[8] = b33;
+-/* %    WRITE(6,999) B */
+-
+-/*     CALCULATE ROTATION MATRIX R */
+-
+-    for (i = 1; i <= 3; ++i) {
+-	for (j = 1; j <= 3; ++j) {
+-/* SMJS Changed to be like Robs version */
+-	    t = (doublereal)0.;
+-	    for (k = 1; k <= 3; ++k) {
+-/* L260: */
+-		t += b[i + k * 3 - 4] * a[j + k * 3 - 4];
+-	    }
+-	    r[i + j * 3] = t;
+-/* L270: */
+-	}
+-    }
+-
+-/*     RMS ERROR */
+-
+-    for (i = 1; i <= 3; ++i) {
+-	if (root[i - 1] < 0.) {
+-	    root[i - 1] = (float)0.;
+-	}
+-	root[i - 1] = sqrt(root[i - 1]);
+-/* L280: */
+-    }
+-
+-/*     CHANGE SIGN OF EVAL #3 IF LEFT HANDED */
+-
+-    if (isig < 0) {
+-	root[2] = -root[2];
+-    }
+-    *rtsum = root[2] + root[1] + root[0];
+-    return 0;
+-} /* qkfit_ */
+-
+-#undef utr
+-#undef ham
+-#undef gam
+-#undef fam
+-#undef cam
+-#undef bam
+-#undef aam
+-#undef usqmat
+-#undef b
+-#undef a
+-
+-
+-/*---- SUBROUTINE TO COMPUTE EIGENVALUES & EIGENVECTORS OF A REAL SYMMETRIC*/
+-/* ---- MATRIX, STOLEN FROM IBM SSP MANUAL (SEE P165) */
+-/* ---- DESCRIPTION OF PARAMETERS - */
+-/* ---- A - ORIGINAL MATRIX STORED COLUMNWISE AS UPPER TRIANGLE ONLY, */
+-/* ---- I.E. "STORAGE MODE" = 1.  EIGENVALUES ARE WRITTEN INTO DIAGONAL */
+-/* ---- ELEMENTS OF A  I.E.  A(1)  A(3)  A(6)  FOR A 3*3 MATRIX. */
+-/* ---- R - RESULTANT MATRIX OF EIGENVECTORS STORED COLUMNWISE IN SAME */
+-/* ---- ORDER AS EIGENVALUES. */
+-/* ---- N - ORDER OF MATRICES A & R. */
+-/* ---- MV = 0 TO COMPUTE EIGENVALUES & EIGENVECTORS. */
+-/* Subroutine */ int eigen_(a, r, n, mv)
+-doublereal *a, *r;
+-integer *n, *mv;
+-{
+-    /* System generated locals */
+-    integer i_1, i_2;
+-    doublereal d_1;
+-
+-    /* Builtin functions */
+-    double sqrt();
+-
+-    /* Local variables */
+-    static doublereal cosx, sinx, cosx2, sinx2;
+-    static integer i, j, l, m;
+-    static doublereal x, y, range, anorm, sincs, anrmx;
+-    static integer ia, ij, il, im, ll, lm, iq, mm, lq, mq, ind, ilq, imq, ilr,
+-	     imr;
+-    static doublereal thr;
+-
+-/* ---- DOUBLE PRECISION A,R,ANORM,ANRMX,THR,X,Y,SINX,SINX2,COSX, */
+-/* 	1COSX2,SINCS,RANGE */
+-/*---- FOR DOUBLE PRECISION, SQRT IN STATEMENTS 40,68,75&78 MUST BE DSQRT,
+-*/
+-/* ---- ABS IN 62 MUST BE DABS AND 1.E-6 IN 5 MUST BE 1.D-12 . */
+-    /* Parameter adjustments */
+-    --r;
+-    --a;
+-
+-    /* Function Body */
+-/* L5: */
+-    range = (float)1e-6;
+-    if (*mv - 1 != 0) {
+-	goto L10;
+-    } else {
+-	goto L25;
+-    }
+-L10:
+-    iq = -(*n);
+-    i_1 = *n;
+-    for (j = 1; j <= i_1; ++j) {
+-	iq += *n;
+-	i_2 = *n;
+-	for (i = 1; i <= i_2; ++i) {
+-	    ij = iq + i;
+-	    r[ij] = (float)0.;
+-	    if (i - j != 0) {
+-		goto L20;
+-	    } else {
+-		goto L15;
+-	    }
+-L15:
+-	    r[ij] = (float)1.;
+-L20:
+-	    ;
+-	}
+-    }
+-/* ---- INITIAL AND FINAL NORMS (ANORM & ANRMX) */
+-L25:
+-    anorm = (float)0.;
+-    i_2 = *n;
+-    for (i = 1; i <= i_2; ++i) {
+-	i_1 = *n;
+-	for (j = i; j <= i_1; ++j) {
+-	    if (i - j != 0) {
+-		goto L30;
+-	    } else {
+-		goto L35;
+-	    }
+-L30:
+-	    ia = i + (j * j - j) / 2;
+-/* Computing 2nd power */
+-	    d_1 = a[ia];
+-	    anorm += d_1 * d_1;
+-L35:
+-	    ;
++/* Computing 2nd power */
++	    d_1 = a[ia];
++	    anorm += d_1 * d_1;
++L35:
++	    ;
+ 	}
+     }
+     if (anorm <= 0.) {
+@@ -618,9 +318,7 @@ L165:
+ S*/
+ } /* eigen_ */
+ 
+-/* Subroutine */ int esort_(a, r, n, mv)
+-doublereal *a, *r;
+-integer *n, *mv;
++/* Subroutine */ int esort_(doublereal *a, doublereal *r, integer *n, integer *mv)
+ {
+     /* System generated locals */
+     integer i_1, i_2, i_3;
+@@ -676,3 +374,304 @@ L185:
+     return 0;
+ } /* esort_ */
+ 
++
++/* Subroutine */ 
++int qkfit(doublereal *umat, doublereal *rtsum, doublereal *r, integer *entry_) {
++
++    /* Initialized data */
++
++    static doublereal eps = 1e-5;
++    static doublereal pi = 3.14159265358979;
++    static doublereal one = 1.;
++    static doublereal two = 2.;
++    static doublereal three = 3.;
++    static doublereal half = .5;
++    static doublereal third = .333333333;
++    static doublereal forthr = 1.333333333;
++    static struct {
++       doublereal fill_1[1];
++       doublereal e_2[2];
++       doublereal fill_3[2];
++       doublereal e_4;
++       doublereal fill_5[3];
++	} equiv_6 = { {0}, {0.0}, {0.0}, 0, {0.0} };
++
++
++    /* System generated locals */
++    integer i_1;
++    static doublereal equiv_7[9];
++
++    /* Builtin functions */
++    // double sqrt(), d_sign(), atan(), cos();
++
++    /* Local variables */
++    static doublereal diff;
++    static integer isig;
++    static doublereal detu, root[3];
++#define a ((doublereal *)&equiv_6)
++#define b (equiv_7)
++    static integer i, j, k;
++    static doublereal s, t;
++    // extern /* Subroutine */ int eigen_();
++    static doublereal digav, theta, argsq, b1, b2;
++    // extern /* Subroutine */ int esort_();
++    static doublereal cos3th, cc, b13, dd, b23;
++    static integer ia;
++    static doublereal b33, qq, rt;
++#define usqmat ((doublereal *)&equiv_6)
++#define aam ((doublereal *)&equiv_6)
++#define bam ((doublereal *)&equiv_6 + 4)
++#define cam ((doublereal *)&equiv_6 + 8)
++#define fam ((doublereal *)&equiv_6 + 7)
++#define gam ((doublereal *)&equiv_6 + 6)
++#define ham ((doublereal *)&equiv_6 + 3)
++    static doublereal du11, du21, du31;
++#define utr (equiv_7)
++
++
++
++
++
++    /* Parameter adjustments */
++    r -= 4;
++    umat -= 4;
++
++    /* Function Body */
++    isig = 1;
++    if (*entry_ == 1) {
++	goto L200;
++    }
++/*     CALC DET OF UMAT */
++
++    du11 = umat[8] * umat[12] - umat[11] * umat[9];
++    du21 = umat[11] * umat[6] - umat[5] * umat[12];
++    du31 = umat[5] * umat[9] - umat[8] * umat[6];
++    detu = umat[4] * du11 + umat[7] * du21 + umat[10] * du31;
++    if (detu < 0.) {
++	isig = -1;
++    }
++
++/*     FORM USQMAT AS POSITIVE SEMI DEFINITE MATRIX */
++
++    for (j = 1; j <= 3; ++j) {
++	i_1 = j;
++	for (i = 1; i <= i_1; ++i) {
++	    usqmat[i + j * 3 - 4] = umat[i * 3 + 1] * umat[j * 3 + 1] + umat[
++		    i * 3 + 2] * umat[j * 3 + 2] + umat[i * 3 + 3] * umat[j * 
++		    3 + 3];
++/* L105: */
++	}
++/* L110: */
++    }
++/* %    WRITE(6,999) USQMAT */
++
++/*     REDUCE AVG OF DIAGONAL TERMS TO ZERO */
++
++    digav = (*aam + *bam + *cam) * third;
++/* %    WRITE(6,999) DIGAV */
++    *aam -= digav;
++    *bam -= digav;
++    *cam -= digav;
++
++/*     SETUP COEFFS OF SECULAR EQUATION OF MATRIX WITH TRACE ZERO */
++
++    cc = *fam * *fam + *gam * *gam + *ham * *ham - *aam * *bam - *bam * *cam 
++	    - *cam * *aam;
++    dd = *aam * *bam * *cam + two * (*fam * *gam * *ham) - *aam * *fam * *fam 
++	    - *bam * *gam * *gam - *cam * *ham * *ham;
++
++/*     THE SECULAR EQN IS Y**3-CC*Y-DD=0  AND DD IS DET(USQMAT) */
++/*     REDUCE THIS TO THE FORM COS**3-(3/4)COS- */
++/*     (1/4)COS3THETA = 0 */
++/*     WITH SOLUTIONS COSTHETA.  SO Y=QQ*COSTHETA */
++
++    if (cc <= eps) {
++	goto L115;
++    }
++    qq = sqrt(forthr * cc);
++    cos3th = three * dd / (cc * qq);
++    if (abs(cos3th) > one) {
++/*	cos3th = d_sign(&one, &cos3th);  */
++/*      Change suggested by Andrew Torda with many thanks, etc. eliminates the need for the FORTRAN libraries */
++	cos3th = (cos3th > 0 ? one:-one); 
++
++    }
++
++/*     FUNCTION ARCOS */
++
++    if (cos3th != 0.) {
++	goto L1200;
++    }
++/* L1100: */
++    theta = (float)1.570796327;
++    goto L1400;
++L1200:
++    argsq = cos3th * cos3th;
++    theta = atan(sqrt((float)1. - argsq) / cos3th);
++    if (cos3th < 0.) {
++	theta = pi - theta;
++    }
++L1400:
++
++/*     ROOTS IN ORDER OF SIZE GO 1,2,3 1 LARGEST */
++
++    theta *= third;
++    root[0] = qq * cos(theta);
++    diff = half * sqrt(three * (qq * qq - root[0] * root[0]));
++    root[1] = -root[0] * half + diff;
++    root[2] = -root[0] * half - diff;
++    goto L120;
++L115:
++
++/*     SPECIAL FOR TRIPLY DEGENERATE */
++
++    root[0] = (float)0.;
++    root[1] = (float)0.;
++    root[2] = (float)0.;
++L120:
++/*     ADD ON DIGAV AND TAKE SQRT */
++    for (j = 1; j <= 3; ++j) {
++	rt = root[j - 1] + digav;
++	if (rt < eps) {
++	    rt = (float)0.;
++	}
++	root[j - 1] = sqrt(rt);
++/* L125: */
++    }
++/* %    WRITE(6,999) ROOT */
++/*     IF DETU IS <0 CHANGE SIGN OF ROOT(3) */
++    if (isig == -1) {
++	root[2] = -root[2];
++    }
++    *rtsum = root[0] + root[1] + root[2];
++/* %    WRITE(6,999) RTSUM */
++    return 0;
++
++/*     THIS IS THE FANCY PART */
++
++L200:
++
++/*     FORM USQ = (UT).U    (IN UPPER TRIANGULAR SYMMETRIC STORAGE MODE) 
++*/
++
++    for (i = 1; i <= 3; ++i) {
++	for (j = i; j <= 3; ++j) {
++/* SMJS Changed to be like Robs version */
++	    t = (doublereal)0.;
++	    for (k = 1; k <= 3; ++k) {
++		t += umat[k + i * 3] * umat[k + j * 3];
++/* L210: */
++	    }
++	    ia = i + (j * j - j) / 2;
++	    utr[ia - 1] = t;
++/* L220: */
++	}
++    }
++/* %    WRITE(6,999) UTR */
++
++/*     CALCULATE EIGENVALUES AND VECTORS */
++
++    eigen_(utr, a, &c__3, &c__0);
++    esort_(utr, a, &c__3, &c__0);
++/* %    WRITE(6,999) UTR */
++
++    root[0] = utr[0];
++    root[1] = utr[2];
++    root[2] = utr[5];
++/* %    WRITE(6,999) ROOT */
++/* %    WRITE(6,999) A */
++
++/*     SET A3 = A1 CROSS A2 */
++/*     ROOTS ARE IN ORDER R(1) >= R(2) >= R(3) >= 0 */
++
++    a[6] = a[1] * a[5] - a[2] * a[4];
++    a[7] = a[2] * a[3] - a[0] * a[5];
++    a[8] = a[0] * a[4] - a[1] * a[3];
++/* %    WRITE(6,999) A */
++
++/*     VECTOR SET B=U.A */
++
++    for (i = 1; i <= 3; ++i) {
++	for (j = 1; j <= 3; ++j) {
++/* SMJS Changed to be like Robs version */
++	    t = (doublereal)0.;
++	    for (k = 1; k <= 3; ++k) {
++/* L230: */
++		t += umat[j + k * 3] * a[k + i * 3 - 4];
++	    }
++	    b[j + i * 3 - 4] = t;
++/* L240: */
++	}
++    }
++
++/*      NORMALIZE B1 AND B2 AND CALCULATE B3 = B1 CROSS B2 */
++
++    b1 = sqrt(b[0] * b[0] + b[1] * b[1] + b[2] * b[2]);
++    b2 = sqrt(b[3] * b[3] + b[4] * b[4] + b[5] * b[5]);
++    for (i = 1; i <= 3; ++i) {
++	b[i - 1] /= b1;
++/* L250: */
++	b[i + 2] /= b2;
++    }
++
++/*      CHECK FOR LEFT HANDED ROTATION */
++
++    b13 = b[1] * b[5] - b[2] * b[4];
++    b23 = b[2] * b[3] - b[0] * b[5];
++    b33 = b[0] * b[4] - b[1] * b[3];
++
++    s = b13 * b[6] + b23 * b[7] + b33 * b[8];
++    if (s < 0.) {
++	isig = -1;
++    }
++    b[6] = b13;
++    b[7] = b23;
++    b[8] = b33;
++/* %    WRITE(6,999) B */
++
++/*     CALCULATE ROTATION MATRIX R */
++
++    for (i = 1; i <= 3; ++i) {
++	for (j = 1; j <= 3; ++j) {
++/* SMJS Changed to be like Robs version */
++	    t = (doublereal)0.;
++	    for (k = 1; k <= 3; ++k) {
++/* L260: */
++		t += b[i + k * 3 - 4] * a[j + k * 3 - 4];
++	    }
++	    r[i + j * 3] = t;
++/* L270: */
++	}
++    }
++
++/*     RMS ERROR */
++
++    for (i = 1; i <= 3; ++i) {
++	if (root[i - 1] < 0.) {
++	    root[i - 1] = (float)0.;
++	}
++	root[i - 1] = sqrt(root[i - 1]);
++/* L280: */
++    }
++
++/*     CHANGE SIGN OF EVAL #3 IF LEFT HANDED */
++
++    if (isig < 0) {
++	root[2] = -root[2];
++    }
++    *rtsum = root[2] + root[1] + root[0];
++    return 0;
++} /* qkfit_ */
++
++#undef utr
++#undef ham
++#undef gam
++#undef fam
++#undef cam
++#undef bam
++#undef aam
++#undef usqmat
++#undef b
++#undef a
++
++
+diff --git a/plugins/stamp/src/stamp.h b/plugins/stamp/src/stamp.h
+index 5bf177c48..46e238662 100644
+--- a/plugins/stamp/src/stamp.h
++++ b/plugins/stamp/src/stamp.h
+@@ -451,9 +451,9 @@ FILE *openfile(char *filename, char *type);
+ void closefile(FILE *handle,char *filename);
+ 
+ /* SMJS Added */
+-int present(struct path *new, struct olist *result);
++int present(struct path *n, struct olist *result);
+ 
+-void addsco(struct path *new,struct olist *result,int *total);
++void addsco(struct path *n, struct olist *result,int *total);
+ 
+ void ppath(struct olist *result, int lena);
+ 
+diff --git a/plugins/stamp/src/swstruc.c b/plugins/stamp/src/swstruc.c
+index 16a919c82..1e6b15495 100644
+--- a/plugins/stamp/src/swstruc.c
++++ b/plugins/stamp/src/swstruc.c
+@@ -35,7 +35,7 @@
+ #include <stdlib.h>
+ #include <math.h>
+ 
+-#include <stamp.h>
++#include "stamp.h"
+ 
+ /**********************************************************************
+  * sw7: routine to do the Smith Waterman algorithm and retain history of
+@@ -62,7 +62,7 @@
+ int swstruc(int  lena, int lenb, int pen, int **prob, struct olist *result,
+ 	    int *total, unsigned char **patha, int min_score) {
+   
+-  register int diag, vert, horiz, rtemp,i , j, im1, done,k;
++  int diag, vert, horiz, rtemp,i , j, im1, done,k;
+   
+   unsigned char DIAG = 01; /* mask for diagonal move */
+   unsigned char HORIZ= 02; /*          horizontal    */
+@@ -73,9 +73,9 @@ int swstruc(int  lena, int lenb, int pen, int **prob, struct olist *result,
+   
+   struct path *tempp;
+   
+-  register int match = -1;
++  int match = -1;
+   
+-  register int minscore = min_score;
++  int minscore = min_score;
+   
+   *total = 0;
+   
+@@ -220,11 +220,7 @@ then check if the new score is > the old score.  If it is, then store the
+ new path in the result and return 1.  If it isn't then do nothing, but return
+ 0.
+ ----------------------------------------------------------------------------*/
+-int present(new, result)
+-     
+-     struct path *new;
+-     struct olist *result;
+-     
++int present(struct path *new, struct olist *result)
+ {
+   int i;
+   for (i = 0; i < result->len; ++i) {
+@@ -243,12 +239,7 @@ int present(new, result)
+ /**************************************************************************
+ addsco
+ --------------------------------------------------------------------------*/
+-void addsco(new,result,total)
+-     
+-     struct path *new;
+-     struct olist *result;
+-     int *total;
+-     
++void addsco(struct path *new, struct olist *result, int *total)
+ {
+   ++result->len;
+   ++*total;
+@@ -264,11 +255,7 @@ void addsco(new,result,total)
+ /***************************************************************************
+ ppath - print out the paths as stored in result array
+ ---------------------------------------------------------------------------*/
+-void ppath(result,lena)
+-
+-struct olist *result;
+-int lena;
+-
++void ppath(struct olist *result, int lena)
+ {
+   int i,j;
+   
+@@ -290,9 +277,7 @@ int lena;
+ /***************************************************************************
+ ppath2 - print out the paths as pointed to by sortarr
+ ---------------------------------------------------------------------------*/
+-void ppath2(sortarr,total)
+-     struct path *sortarr;
+-     int *total;
++void ppath2(struct path *sortarr, int *total)
+ {
+   int i;
+   for(i=0; i < *total; ++i){
+@@ -310,12 +295,10 @@ void ppath2(sortarr,total)
+ /*************************************************************************
+ ppath3 write out genplot file for the paths obtained
+ -------------------------------------------------------------------------*/
+-void  ppath3(sortarr,total,lena,lenb)
+-     struct path *sortarr;
+-     int *total,lena,lenb;
++void  ppath3(struct path *sortarr, int *total, int lena, int lenb)
+ {
+   int i;
+-  FILE *fp, *fopen();
++  FILE *fp;
+   fp = fopen("test.genplot","w");
+   
+   fprintf(fp,"!PAPER = A4H\n");

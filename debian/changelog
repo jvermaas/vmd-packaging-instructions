@@ -1,5 +1,57 @@
-vmd (1.9.4a57-1) focal; urgency=low
+vmd2 (2.0.1~rc3) resolute; urgency=low
+
+  * Build from VMD and VMD plugins 2.0.1-rc3 (gitlab.com/tcbgUIUC/vmd and
+    vmd-plugins, rc/2.0.1-rc3) instead of vmd2prototype.
+  * Build all CUDA code against one toolkit, CUDA 12.6 (VMD_CUDA_DIR),
+    with g++-13 as nvcc's host compiler.
+  * Ship the Jupyter kernel definition (debian/vmd2-kernel.json).
+
+ -- Josh Vermaas <vermaas2@illinois.edu>  Sat, 12 Dec 2026 16:30:00 -0500
+
+vmd2 (2.1.0~b3) resolute; urgency=low
+
+  * Make a version for resolute.
+
+ -- Josh Vermaas <vermaas2@illinois.edu>  Wed, 30 Sep 2026 16:19:00 -0500
+
+vmd2 (2.1.0~b2) noble; urgency=low
+
+  * Unpin from driver 560.
+
+ -- Josh Vermaas <vermaas2@illinois.edu>  Wed, 30 Sep 2026 10:19:00 -0500
+
+vmd2 (2.1.0~b1) noble; urgency=low
+
+  * Update the numbers so its bigger! Also Optix 8.1?
+
+ -- Josh Vermaas <vermaas2@illinois.edu>  Fri, 25 Sep 2026 12:36:00 -0500
+
+vmd2 (2.0.0) noble; urgency=low
+
+  * Marcus needs GROMACS tpr loading to work again.
+
+ -- Josh Vermaas <vermaas2@illinois.edu>  Fri, 25 Sep 2026 12:03:00 -0500
+
+vmd2 (2.0.0b2) noble; urgency=low
+
+  * Updates to fix bugs and such up through just past BPS.
+
+ -- Josh Vermaas <vermaas2@illinois.edu>  Sat, 28 Feb 2026 16:11:00 -0500
+
+vmd2 (2.0.0b1) noble; urgency=low
+
+  * Updates to fix bugs and such up through late October.
+
+ -- Josh Vermaas <vermaas2@illinois.edu>  Wed, 29 Oct 2025 10:46:00 -0500
+
+vmd2 (2.0.0a5) noble; urgency=low
+
+  * Updates to fix bugs and such up through late April.
+
+ -- Josh Vermaas <vermaas2@illinois.edu>  Tue, 29 Apr 2025 12:58:00 -0500
+
+vmd2 (2.0.0a4) noble; urgency=low
 
   * Initial release
 
- -- Josh Vermaas <vermaas2@illinois.edu>  Tue, 8 Aug 2023 13:49:00 -0500
+ -- Josh Vermaas <vermaas2@illinois.edu>  Sat, 22 Feb 2025 12:29:00 -0500

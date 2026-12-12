@@ -1,0 +1,15 @@
+# Sources cloned into the packaging directory (see README.md)
+/vmd/
+/plugins/
+# Build products
+/vmd2/
+/vmd2-cuda/
+/vmd2-python/
+/debian/.debhelper/
+/debian/files
+/debian/*.debhelper.log
+/debian/*.substvars
+/debian/vmd2/
+/debian/vmd2-cuda/
+/debian/vmd2-plugins/
+/debian/tmp/

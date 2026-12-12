@@ -1,34 +1,38 @@
-Source: vmd
+Source: vmd2
 Section: science
 Priority: extra
 Maintainer: Josh Vermaas <vermaas2@illinois.edu>
-Build-Depends: debhelper (>= 10.0.0), libtachyon-mt-0-dev (>=0.99~b6), python3.10-dev, tcl8.6-dev, tk8.6-dev, libnetcdf-dev, libpng-dev, python3-numpy, mesa-common-dev, libglu1-mesa-dev, actc-dev, libxinerama-dev, libfltk1.3-dev, coreutils (>= 8.5), sed (>= 4.2.1)
+Build-Depends: debhelper (>= 10.0.0), libtachyon-mt-0-dev (>=0.99~b6), python3.14-dev, tcl8.6-dev, tk8.6-dev, libnetcdf-dev, libpng-dev, libcairo2-dev, python3-numpy, mesa-common-dev, libglu1-mesa-dev, libegl-dev, actc-dev, libxinerama-dev, libxfixes-dev, libxcursor-dev, libfltk1.4-dev, nvidia-cuda-toolkit, nvidia-cuda-dev, coreutils (>= 8.5), sed (>= 4.2.1)
 Standards-Version: 3.9.7
 Homepage: http://www.ks.uiuc.edu/Research/vmd/
 #Vcs-Git: git://git.debian.org/collab-maint/vmd.git
 #Vcs-Browser: http://git.debian.org/?p=collab-maint/vmd.git;a=summary
 
-Package: vmd-plugins
+Package: vmd2-plugins
 Architecture: i386 amd64
-Depends: ${shlibs:Depends}, ${misc:Depends}, vmd | vmd-cuda
+Depends: ${shlibs:Depends}, ${misc:Depends}, vmd2 | vmd2-cuda
 Description: The plugins for VMD
  An assortment of plugins to VMD that extend the scope of questions VMD
  can answer. STAMP structural alignment is one thing. CATDCD is another.
  
-Package: vmd
+Package: vmd2
 Architecture: i386 amd64
 Depends: ${shlibs:Depends}, ${misc:Depends}, ${python:Depends}, ${perl:Depends}
-Recommends: vmd-plugins, vmd-surf, msms, tachyon, stride, tcllib
+Recommends: vmd2-plugins, vmd-surf, msms, tachyon, stride, tcllib, python3-ipykernel
 Suggests: openbabel
-Conflicts: vmd-cuda
+Conflicts: vmd2-cuda
 Description: Visual Molecular Dynamics
  This is the standard VMD binary, without CUDA.
  
-Package: vmd-cuda
+Package: vmd2-cuda
 Architecture: i386 amd64
-Depends: ${shlibs:Depends}, ${misc:Depends}, ${python:Depends}, ${perl:Depends}
-Recommends: vmd-plugins, vmd-surf, msms, tachyon, stride, liboptix, libospray, tcllib
+Depends: ${shlibs:Depends}, ${misc:Depends}, ${python:Depends}, ${perl:Depends},
+ libnvidia-compute-550 | libnvidia-compute-550-server | libnvidia-compute-560 | libnvidia-compute-560-server |
+ libnvidia-compute-565 | libnvidia-compute-565-server | libnvidia-compute-570 | libnvidia-compute-570-server |
+ libnvidia-compute-575 | libnvidia-compute-575-server | libnvidia-compute-580 | libnvidia-compute-580-server |
+ libnvidia-compute-590 | libnvidia-compute-595
+Recommends: vmd2-plugins, vmd-surf, msms, tachyon, stride, liboptix, tcllib, python3-ipykernel
 Suggests: openbabel
-Conflicts: vmd
+Conflicts: vmd2
 Description: Visual Molecular Dynamics
  This is the standard VMD binary, with CUDA. Needs the binary nvidia drivers.
